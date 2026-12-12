@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contact AOChat</title>
+  <meta name="description" content="Report a problem with AOChat, ask a question or suggest an idea." />
+  <link rel="canonical" href="https://aochat.nexstrides.org/contact/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://aochat.nexstrides.org/contact/" />
+  <meta property="og:title" content="Contact AOChat" />
+  <meta property="og:description" content="Report a problem with AOChat, ask a question or suggest an idea." />
+  <meta property="og:image" content="https://aochat.nexstrides.org/assets/share.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#12103A" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav" id="top">
+    <div class="container nav__inner">
+      <a href="/" class="brand" aria-label="AOChat home">
+        <img src="/assets/icon.svg" alt="" width="36" height="36" />
+        <span>AO<b>Chat</b></span>
+      </a>
+      <nav class="nav__links" id="nav-links" aria-label="Main">
+        <a href="/#features">Features</a>
+        <a href="/#apps">Apps</a>
+        <a href="/#privacy">Privacy</a>
+        <a href="/#faq">FAQ</a>
+        <a href="/versions/">Versions</a>
+        <a href="/contact/" aria-current="page">Contact</a>
+        <a href="https://github.com/nexstrides/nexstrides-aochat/releases/latest/download/AOChat-Setup.exe" class="btn btn--primary btn--sm" data-download>Download</a>
+      </nav>
+      <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+        <span></span><span></span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section section--dark page">
+      <div class="container contact">
+        <div class="contact__copy">
+          <p class="eyebrow eyebrow--light">Contact</p>
+          <h1>Something not working? Tell us.</h1>
+          <p class="sub">Report a problem, ask a question or suggest an idea. We'll reply by email.</p>
+          <h2>What helps us fix it</h2>
+          <ul>
+            <li>What you did, and what happened instead</li>
+            <li>The exact words of any error message</li>
+            <li>Whether it happens every time</li>
+          </ul>
+          <p class="contact__mail">You can also write to <a href="mailto:it@nexstrides.org">it@nexstrides.org</a>.</p>
+        </div>
+        <form class="form" id="contact-form" action="/contact/send" method="post">
+          <div class="form__row">
+            <label>What is it about?
+              <select name="topic">
+                <option value="problem">Report a problem</option>
+                <option value="question">Ask a question</option>
+                <option value="idea">Suggest an idea</option>
+              </select>
+            </label>
+            <label>Your email
+              <input name="email" type="email" autocomplete="email" maxlength="200" required />
+            </label>
+          </div>
+          <div class="form__row">
+            <label>App <span>optional</span>
+              <select name="app">
+                <option value="">Not about one app</option>
+                <option>Telegram</option>
+                <option>WhatsApp</option>
+                <option>Discord</option>
+                <option>Slack</option>
+                <option>Messenger</option>
+                <option>Instagram</option>
+                <option>Microsoft Teams</option>
+                <option>Google Chat</option>
+                <option>Google Messages</option>
+                <option>LinkedIn</option>
+                <option>X</option>
+                <option>Zalo</option>
+                <option>Element</option>
+                <option>Gmail</option>
+                <option>Outlook.com</option>
+                <option>Outlook for work</option>
+                <option>Yahoo Mail</option>
+                <option>Proton Mail</option>
+                <option>iCloud Mail</option>
+                <option>Another website</option>
+              </select>
+            </label>
+            <label>AOChat version <span>optional</span>
+              <select name="version">
+                <option value="">Not sure</option>
+                <!-- version-options: deploy/build-site.mjs fills this in -->
+                <!-- /version-options -->
+              </select>
+            </label>
+          </div>
+          <label>Your message
+            <textarea name="message" rows="7" minlength="10" maxlength="5000" aria-describedby="message-note" required></textarea>
+          </label>
+          <p class="form__note" id="message-note">Please leave out passwords, sign-in codes and private chats.</p>
+          <label class="form__trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off" /></label>
+          <button type="submit" class="btn btn--primary">Send message</button>
+          <p class="form__status" role="status"></p>
+          <p class="form__note">We use your email address only to answer you.</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <div class="footer__brand">
+        <a href="/" class="brand brand--light">
+          <img src="/assets/icon.svg" alt="" width="36" height="36" />
+          <span>AO<b>Chat</b></span>
+        </a>
+        <p>All your chats and mail in one Windows app.</p>
+      </div>
+      <div>
+        <h4>AOChat</h4>
+        <a href="/#features">Features</a>
+        <a href="/#apps">Apps</a>
+        <a href="/#faq">FAQ</a>
+        <a href="/versions/">All versions</a>
+      </div>
+      <div>
+        <h4>Nexstrides</h4>
+        <a href="https://nexstrides.org/">nexstrides.org</a>
+        <a href="/contact/">Report a problem</a>
+        <a href="mailto:it@nexstrides.org">it@nexstrides.org</a>
+      </div>
+    </div>
+    <div class="container footer__bottom">
+      <p>© 2026 Nexstrides</p>
+      <p>Other product names and logos belong to their owners.</p>
+    </div>
+  </footer>
+
+  <script src="/site.js" defer></script>
+</body>
+</html>

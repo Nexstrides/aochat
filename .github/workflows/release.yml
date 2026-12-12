@@ -1,6 +1,7 @@
-# Builds the Windows installer and publishes it as a GitHub release.
-# Runs on every push, but only builds when desktop/package.json has a version that is not released yet.
-name: Release desktop app
+# Runs on every push to master:
+#  - builds the Windows installer, when desktop/package.json has a version that is not released yet
+#  - sends the website and the installers to the server
+name: Publish
 
 on:
   push:
@@ -55,20 +56,31 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run desktop:dist
-      - name: Publish
+      - name: Make the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           mkdir out
-          # A fixed name, so the website can always link to the newest installer.
           cp "desktop/release/AOChat-Setup-${TAG#v}.exe" out/AOChat-Setup.exe
-          (cd out && sha256sum AOChat-Setup.exe | tr -d '*' > AOChat-Setup.exe.sha256)
-          {
-            echo "Download **AOChat-Setup.exe** below and open it. It updates an older version and keeps your accounts."
-            echo
-            echo "For Windows 10 or later, 64-bit. The installer is not code-signed, so Windows may show a warning."
-            echo
-            echo "SHA-256: \`$(cut -d' ' -f1 out/AOChat-Setup.exe.sha256)\`"
-          } > notes.md
-          gh release create "$TAG" out/AOChat-Setup.exe out/AOChat-Setup.exe.sha256 --target "$GITHUB_SHA" --title "AOChat ${TAG#v}" --notes-file notes.md --latest
+          # What CHANGELOG.md says about this version.
+          tr -d '\r' < CHANGELOG.md | awk -v title="## ${TAG#v}" '$0 == title { on = 1; next } /^## / { on = 0 } on' > notes.md
+          gh release create "$TAG" out/AOChat-Setup.exe --target "$GITHUB_SHA" --title "AOChat ${TAG#v}" --notes-file notes.md --latest
+
+  website:
+    needs: [version, installer]
+    # Also when there was no new installer to build.
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Send to the server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::warning::The website was not updated. Run deploy/setup-server.sh on the server, then add the secret DEPLOY_KEY."
+            exit 0
+          fi
+          bash deploy/publish.sh

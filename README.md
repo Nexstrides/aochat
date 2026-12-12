@@ -64,20 +64,30 @@ Right-click an account in the sidebar to rename it, change its icon, turn it off
 
 ### Releasing a new version
 
-Raise `version` in `desktop/package.json` and push to `master`. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the installer and publishes it as a [release](https://github.com/nexstrides/nexstrides-aochat/releases). Pushes that keep the same version do not build an installer. People update by running the new installer; the app does not update itself.
+1. Add a section for the version to [`CHANGELOG.md`](CHANGELOG.md).
+2. Raise `version` in `desktop/package.json`.
+3. Push to `master`.
+
+GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the installer, publishes it as a GitHub release and puts it on the website. Pushes that keep the same version only update the website. People update by running the new installer; the app does not update itself.
 
 ## Website
 
-[`site/`](site) is the download page at <https://aochat.nexstrides.org>. It is plain HTML, CSS and JavaScript with no build step. Its download buttons always lead to the newest release. When you add an app to `WEB_APPS`, add it to the list in `site/index.html` too.
+[`site/`](site) is <https://aochat.nexstrides.org>: the download page, all versions, and a contact form that emails `it@nexstrides.org`. The pages are plain HTML, CSS and JavaScript. [`deploy/build-site.mjs`](deploy/build-site.mjs) fills in the versions and download links when the site is published. When you add an app to `WEB_APPS`, add it to the lists in `site/index.html` and `site/contact/index.html` too.
 
-To set it up on an Ubuntu server, point an A record for the subdomain at the server, then run:
+The website and the installers are on our own server, so the repository can be private. To set up the server (Ubuntu 22.04 or later):
 
-```bash
-curl -fsSLO https://raw.githubusercontent.com/nexstrides/nexstrides-aochat/master/deploy/setup-site.sh
-sudo bash setup-site.sh
-```
+1. Point an A record for the subdomain at the server.
+2. Copy the two files there and run the script. It asks for the password of the mailbox, which stays on the server.
 
-After that the server checks the repository every two minutes and shows whatever is in `site/` on `master`. The repository has to stay public for this and for the download links. `systemctl list-timers aochat-site.timer` shows the last check, and `journalctl -u aochat-site` shows any errors.
+   ```bash
+   scp deploy/setup-server.sh deploy/contact.py USER@SERVER:
+   ssh -t USER@SERVER sudo bash setup-server.sh
+   ```
+
+3. Save the key it prints as the Actions secret `DEPLOY_KEY` in the repository's settings. The key can only send files into the website's folder.
+4. Run the **Publish** workflow from the Actions tab, or push to `master`.
+
+Run the script again to change the mailbox password or after changing the files in `deploy/`. On the server, `journalctl -u aochat-contact` shows whether messages were sent. [`server-check.yml`](.github/workflows/server-check.yml) tries the scripts on a throwaway Ubuntu server whenever they change.
 
 ## Web app
 
@@ -218,8 +228,8 @@ server/   Express API, Socket.IO, SQLite storage, platform connectors
   src/db/           migrations and data access
 web/      React client (Vite, Tailwind CSS, Zustand)
 desktop/  Electron shell: windows, tray, one isolated browser view per web account
-site/     Download page at aochat.nexstrides.org
-deploy/   Sets up the server for the download page
+site/     Website at aochat.nexstrides.org
+deploy/   Server setup, contact form service and website publishing
 docs/     Slack app manifest
 ```
 

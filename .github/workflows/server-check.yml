@@ -1,0 +1,76 @@
+# Sets up a throwaway Ubuntu server with the scripts in deploy/, publishes the website
+# to it and uses the contact form, so mistakes show up here and not on the real server.
+name: Check server scripts
+
+on:
+  push:
+    paths: ['deploy/**', '.github/workflows/server-check.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      DOMAIN: aochat.test
+      SITE_URL: http://aochat.test
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck -S warning deploy/*.sh
+      - name: Prepare a server that runs the first version of the website
+        run: |
+          echo "127.0.0.1 $DOMAIN" | sudo tee -a /etc/hosts
+          sudo apt-get update -q
+          sudo apt-get install -yq nginx openssh-server
+          sudo systemctl start ssh
+          # The folder, user and timer the first setup script left behind.
+          sudo useradd --system --user-group --home-dir /var/www/aochat --no-create-home --shell /usr/sbin/nologin aochat-site
+          sudo mkdir -p /var/www/aochat/.git /var/www/aochat/site
+          echo 'the old page' | sudo tee /var/www/aochat/site/index.html
+          sudo chown -R aochat-site: /var/www/aochat
+          printf '[Service]\nType=oneshot\nExecStart=/bin/true\n' | sudo tee /etc/systemd/system/aochat-site.service
+          printf '[Timer]\nOnUnitInactiveSec=2min\n[Install]\nWantedBy=timers.target\n' | sudo tee /etc/systemd/system/aochat-site.timer
+          sudo systemctl enable --now aochat-site.timer
+          # Another website on the same server has to keep working.
+          echo 'server { listen 80; server_name other.test; return 200 "other site"; }' | sudo tee /etc/nginx/sites-enabled/other
+      - name: Set up, twice
+        run: |
+          set -o pipefail
+          setup() { sudo env DOMAIN="$DOMAIN" SKIP_HTTPS=1 bash deploy/setup-server.sh < /dev/null; }
+          setup | tee first.txt
+          grep -qxF 'the old page' <(curl -fsS "$SITE_URL/")
+          setup > second.txt
+          if grep -q 'PRIVATE KEY' second.txt; then echo "The second run made another key"; exit 1; fi
+          if systemctl list-timers --all | grep aochat-site; then echo "The old timer is still there"; exit 1; fi
+          [ "$(curl -fsS -H 'Host: other.test' http://127.0.0.1/)" = 'other site' ]
+      - name: Publish, twice
+        run: |
+          DEPLOY_KEY=$(sed -n '/^---*$/,$p' first.txt)
+          export DEPLOY_KEY
+          bash deploy/publish.sh
+          bash deploy/publish.sh | tee again.txt
+          if grep Sending again.txt; then echo "The installers were sent twice"; exit 1; fi
+          for page in / /versions/ /contact/ /styles.css /assets/apps.svg; do curl -fsS -o /dev/null -w "%{http_code} $page\n" "$SITE_URL$page"; done
+      - name: The key can do nothing else
+        run: |
+          sed -n '/^-----BEGIN/,/^-----END/p' first.txt > key && chmod 600 key
+          go="ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+          if $go aochat-site@aochat.test id; then echo "It can run commands"; exit 1; fi
+          if rsync -e "$go" aochat-site@aochat.test:pages/index.html stolen; then echo "It can read files"; exit 1; fi
+          echo x > x
+          rsync -e "$go" x aochat-site@aochat.test:../../../var/lib/aochat-site/.ssh/authorized_keys || true
+          sudo grep -q '^restrict,command=' /var/lib/aochat-site/.ssh/authorized_keys
+      - name: Use the contact form
+        run: |
+          send() { curl -s -o answer.txt -w '%{http_code}' -H 'Accept: application/json' -H "Origin: $1" --data-urlencode 'email=ana@example.com' --data-urlencode 'message=Sent by the server check' "$SITE_URL/contact/send"; }
+          [ "$(send https://aochat.test)" = 200 ] || { cat answer.txt; sudo journalctl -u aochat-contact -n 30 --no-pager; exit 1; }
+          [ "$(send https://evil.test)" = 403 ]
+          sudo ls /var/lib/private/aochat-contact | grep -c json
+          sudo systemctl restart aochat-contact
+          sudo ls /var/lib/private/aochat-contact | grep -c json
+          for _ in $(seq 8); do last=$(send https://aochat.test); done
+          [ "$last" = 429 ] || { echo "Too many messages got $last"; exit 1; }
+          systemctl is-active aochat-contact

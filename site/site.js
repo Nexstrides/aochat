@@ -40,15 +40,46 @@ if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: re
   }
 }
 
-// ---- Current version ----
-// The download buttons always point at the newest release; this only adds its number and size.
-const RELEASE = 'https://api.github.com/repos/nexstrides/nexstrides-aochat/releases/latest';
-fetch(RELEASE, { headers: { Accept: 'application/vnd.github+json' } })
-  .then((res) => (res.ok ? res.json() : null))
-  .then((release) => {
-    const file = release?.assets?.find((a) => a.name === 'AOChat-Setup.exe');
-    if (!file) return;
-    const text = ` · Version ${release.tag_name.replace(/^v/, '')} · ${Math.round(file.size / 1e6)}\u00a0MB`;
-    for (const el of document.querySelectorAll('[data-release]')) el.textContent = text;
-  })
-  .catch(() => {});
+// ---- Contact form ----
+// Without this script the form still works and the server answers with a page of its own.
+const form = document.getElementById('contact-form');
+form?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const button = form.querySelector('button');
+  const status = form.querySelector('.form__status');
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Sending…';
+  status.textContent = '';
+  let error = null;
+  try {
+    const res = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: new URLSearchParams(new FormData(form)) });
+    const answer = await res.json().catch(() => null);
+    if (!res.ok || !answer?.ok) error = answer?.error ?? (res.status === 429 ? 'You sent several messages in a row. Please wait a minute, then try again.' : '');
+  } catch {
+    error = '';
+  }
+  button.disabled = false;
+  button.textContent = label;
+  if (error === null) {
+    const done = document.createElement('div');
+    done.className = 'form form--done';
+    done.tabIndex = -1;
+    const title = document.createElement('h2');
+    title.textContent = 'Thank you';
+    const text = document.createElement('p');
+    text.textContent = `We got your message and will reply to ${form.elements.email.value.trim()}.`;
+    done.append(title, text);
+    form.replaceWith(done);
+    done.focus();
+    return;
+  }
+  // What they wrote stays in the form. If our side is down, offer it as an email instead.
+  status.textContent = error;
+  if (error) return;
+  const topic = form.elements.topic.selectedOptions[0].textContent;
+  const mail = document.createElement('a');
+  mail.href = `mailto:it@nexstrides.org?subject=${encodeURIComponent(`AOChat: ${topic}`)}&body=${encodeURIComponent(form.elements.message.value.slice(0, 1500))}`;
+  mail.textContent = 'it@nexstrides.org';
+  status.append("Your message couldn't be sent. Please try again, or email ", mail, '.');
+});
