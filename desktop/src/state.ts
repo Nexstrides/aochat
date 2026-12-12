@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DesktopSettings } from '@aochat/shared';
+import type { DesktopSettings, ProxySettings } from '@aochat/shared';
 
 export interface WindowBounds {
   x?: number;
@@ -10,6 +10,9 @@ export interface WindowBounds {
   maximized?: boolean;
 }
 
+/** The password is encrypted by the operating system and stored as base64; empty when there is none. */
+export type StoredProxy = Omit<ProxySettings, 'password'> & { password: string };
+
 interface StateFile {
   settings: DesktopSettings;
   window: WindowBounds;
@@ -17,6 +20,8 @@ interface StateFile {
   trayHintShown: boolean;
   /** Microphone and camera access the user allowed, per account. */
   mediaAllowed: Record<string, string[]>;
+  /** Proxy each account connects through, by account. */
+  proxies: Record<string, StoredProxy>;
   /** Browser data folders to delete at the next start, once nothing has them open. */
   erase: string[];
 }
@@ -26,6 +31,7 @@ const DEFAULTS: StateFile = {
   window: { width: 1280, height: 820 },
   trayHintShown: false,
   mediaAllowed: {},
+  proxies: {},
   erase: [],
 };
 
@@ -45,14 +51,22 @@ export class DesktopState {
     this.data = { ...structuredClone(DEFAULTS), ...stored, settings: { ...DEFAULTS.settings, ...stored.settings } };
   }
 
-  save(): void {
-    try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      const tmp = `${this.file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
-      fs.renameSync(tmp, this.file);
-    } catch (err) {
-      console.error('Could not save desktop settings', err);
+  /** Write everything to disk. False when that did not work; the file then still has the earlier settings. */
+  save(): boolean {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        fs.mkdirSync(path.dirname(this.file), { recursive: true });
+        const tmp = `${this.file}.tmp`;
+        // "flush" waits for the disk, so a power cut cannot leave an empty file and lose an account's proxy.
+        fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { flush: true });
+        fs.renameSync(tmp, this.file);
+        return true;
+      } catch (err) {
+        // Virus scanners can hold a new file for a moment.
+        if (attempt < 2) continue;
+        console.error('Could not save desktop settings', err);
+        return false;
+      }
     }
   }
 }

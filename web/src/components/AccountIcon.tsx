@@ -1,6 +1,6 @@
 import type { AccountDTO } from '@aochat/shared';
 import { colorFor, initials } from '../lib/format';
-import { PLATFORM_META, PlatformBadge, PlatformGlyph } from './PlatformIcon';
+import { PlatformBadge, PlatformDisc } from './PlatformIcon';
 
 /** An account's picture: the chat app's logo, or whatever the user chose in its settings. */
 export function AccountIcon({
@@ -37,11 +37,7 @@ export function AccountIcon({
       </span>
     );
   } else {
-    picture = (
-      <span className="flex h-full w-full items-center justify-center rounded-full text-white" style={{ background: color ?? PLATFORM_META[platform].color }}>
-        <PlatformGlyph platform={platform} size={Math.round(size * 0.58)} />
-      </span>
-    );
+    picture = <PlatformDisc platform={platform} size={Math.round(size * 0.58)} color={color} />;
   }
   return (
     <span className="relative block shrink-0 select-none" style={{ width: size, height: size }} aria-hidden>

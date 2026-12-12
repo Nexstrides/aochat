@@ -2,6 +2,16 @@
 
 The website's versions page and the release notes are made from this file. Add a section for each version before you raise `version` in `desktop/package.json`.
 
+## 0.3.0
+
+- Each account can connect through its own HTTP, HTTPS or SOCKS5 proxy. Set it before you sign in, or later in the account's settings. The account never connects without it.
+- A button to check a proxy and see which address apps will see.
+- You can sign in to AOChat with a PIN instead of your email and password. Set it in Settings, under PIN.
+- Proxy passwords, and the key to stored tokens, are now encrypted with your Windows account.
+- Chat apps can no longer see addresses inside your network, or the names of your cameras and microphones before you allow one.
+- A newer browser engine, with the latest fixes.
+- Slack now has its own logo.
+
 ## 0.2.0
 
 - Windows notifications now appear for Telegram and other apps that send them in the background.

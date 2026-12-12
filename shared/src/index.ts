@@ -331,6 +331,16 @@ export interface SessionDTO {
   current: boolean;
 }
 
+/** Someone who can sign in with a PIN on this computer (desktop app). */
+export interface PinProfileDTO {
+  userId: string;
+  name: string;
+  /** Too many wrong PINs; works again after signing in with the password. */
+  blocked: boolean;
+  /** The PIN is asked for every time the app starts. */
+  atStart: boolean;
+}
+
 export interface AuthConfigDTO {
   signup: 'open' | 'first-user' | 'closed';
   signupAllowed: boolean;

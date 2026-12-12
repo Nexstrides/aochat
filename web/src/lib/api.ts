@@ -2,6 +2,7 @@ import type {
   AccountDTO,
   AccountIcon,
   AuthConfigDTO,
+  PinProfileDTO,
   SessionDTO,
   UserDTO,
   ChatDTO,
@@ -58,6 +59,12 @@ export const authApi = {
   signup: (body: { name: string; email: string; password: string }) =>
     request<{ user: UserDTO }>('POST', '/api/auth/signup', body),
   login: (body: { email: string; password: string }) => request<{ user: UserDTO }>('POST', '/api/auth/login', body),
+  /** People who can sign in with a PIN. Fails outside the desktop app. */
+  pins: () => request<PinProfileDTO[]>('GET', '/api/auth/pin'),
+  pinLogin: (body: { userId: string; pin: string }) => request<{ user: UserDTO }>('POST', '/api/auth/pin/login', body),
+  setPin: (body: { password: string; pin: string }) => request<PinProfileDTO[]>('PUT', '/api/auth/pin', body),
+  updatePin: (body: { atStart: boolean }) => request<PinProfileDTO[]>('PATCH', '/api/auth/pin', body),
+  removePin: () => request<PinProfileDTO[]>('DELETE', '/api/auth/pin'),
   logout: () => request<void>('POST', '/api/auth/logout'),
   updateProfile: (body: { name: string }) => request<{ user: UserDTO }>('PATCH', '/api/auth/me', body),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
@@ -72,7 +79,7 @@ export const api = {
   platforms: () => request<PlatformInfo[]>('GET', '/api/platforms'),
 
   accounts: () => request<AccountDTO[]>('GET', '/api/accounts'),
-  addWebAccount: (input: { platform: Platform; url?: string; name?: string }) => request<AccountDTO>('POST', '/api/accounts/web', input),
+  addWebAccount: (input: { platform: Platform; url?: string; name?: string; enabled?: boolean }) => request<AccountDTO>('POST', '/api/accounts/web', input),
   webNotification: (id: string, body: { title: string; body: string }) =>
     request<ChatDTO>('POST', `/api/accounts/${id}/notifications`, body),
   markAccountRead: (id: string) => request<void>('POST', `/api/accounts/${id}/read`),

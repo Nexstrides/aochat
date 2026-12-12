@@ -6,6 +6,7 @@ import { desktop } from '../lib/desktop';
 import { useApp } from '../store';
 import { Modal } from './Modal';
 import { PlatformBadge } from './PlatformIcon';
+import { EMPTY_PROXY, ProxyFields, readDraft, type ProxyDraft } from './ProxySettings';
 import { DesktopHint } from './WebAccountView';
 import { WebAppPicker } from './WebAppPicker';
 
@@ -128,6 +129,8 @@ export function AddAccountDialog({ initialPlatform }: { initialPlatform?: Platfo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const addWebAccount = useApp((s) => s.addWebAccount);
+  /** Set before the app is picked, so that its sign-in page already opens through the proxy. */
+  const [proxy, setProxy] = useState<ProxyDraft | null>(null);
   /** In the desktop app people sign in on the app's own page; connecting through its API is for advanced use. */
   const [viaApi, setViaApi] = useState(!desktop || Boolean(initialPlatform));
   const loginRef = useRef(login);
@@ -196,11 +199,27 @@ export function AddAccountDialog({ initialPlatform }: { initialPlatform?: Platfo
       {error && <div className="mb-3 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{error}</div>}
       {!login && !busy && !viaApi && (
         <>
+          <div className="mb-4 rounded-lg border border-line px-3 py-2.5">
+            <label className="flex items-center justify-between gap-4">
+              <span>
+                <span className="block text-sm font-medium text-ink">Connect through a proxy</span>
+                <span className="block text-xs text-ink-muted">For this account only. The app never sees the address of your own connection.</span>
+              </span>
+              <input type="checkbox" checked={proxy !== null} onChange={(e) => setProxy(e.target.checked ? EMPTY_PROXY : null)} className="h-5 w-5 shrink-0 accent-[var(--accent)]" />
+            </label>
+            {proxy && (
+              <div className="mt-3">
+                <ProxyFields draft={proxy} onChange={setProxy} />
+              </div>
+            )}
+          </div>
           <WebAppPicker
             onPick={(app) => {
+              const settings = proxy && readDraft(proxy);
+              if (proxy && !settings) return setError('Enter the address and port of the proxy first, such as proxy.example.com:8080.');
               setBusy(true);
               setError(null);
-              void addWebAccount(app).then((message) => {
+              void addWebAccount(app, settings).then((message) => {
                 // Without an error the new account has opened and this dialog is gone.
                 if (!message) return;
                 setError(message);

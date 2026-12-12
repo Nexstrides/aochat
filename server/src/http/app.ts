@@ -130,7 +130,7 @@ export function createApp(deps: AppDeps): express.Express {
   /** Add an account that signs in through the platform's own web app (desktop app). */
   api.post('/accounts/web', (req, res) => {
     const body = parse(
-      z.object({ platform: z.enum(PLATFORMS), url: z.string().max(2000).optional(), name: z.string().max(80).optional() }),
+      z.object({ platform: z.enum(PLATFORMS), url: z.string().max(2000).optional(), name: z.string().max(80).optional(), enabled: z.boolean().optional() }),
       req.body,
     );
     res.status(201).json(manager.addWebAccount(req.userId, body));

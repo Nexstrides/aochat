@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type http from 'node:http';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -5,6 +6,7 @@ import type { Logger } from '../logger.js';
 import { HttpError, type AccountManager } from '../services/accountManager.js';
 import { AuthStore, LEGACY_USER_ID, toPublicUser, type SessionRow, type UserRow } from './authStore.js';
 import { dummyPasswordHash, hashPassword, passwordProblem, verifyPassword } from './passwords.js';
+import { pinProblem, PinStore } from './pins.js';
 import { RateLimiter } from './rateLimit.js';
 
 export type SignupMode = 'open' | 'first-user' | 'closed';
@@ -21,7 +23,15 @@ export interface AuthOptions {
   allowedOrigins?: string[];
   /** Called with session ids that were signed out, to close their realtime connections. */
   onSessionsEnded?: (sessionIds: string[]) => void;
+  /**
+   * Signing in with a PIN, for the desktop app only. Requests must carry the
+   * token that the app's window sends, so that no other program on the
+   * computer can try PINs or see who uses AOChat.
+   */
+  pins?: { store: PinStore; token: string };
 }
+
+export const SHELL_HEADER = 'x-aochat-shell';
 
 export const SESSION_COOKIE = 'aochat_session';
 
@@ -69,6 +79,7 @@ export class Auth {
   constructor(private readonly opts: AuthOptions) {
     this.sweeper = setInterval(() => opts.store.purgeExpired(), 60 * 60 * 1000);
     this.sweeper.unref();
+    opts.pins?.store.endSessions();
   }
 
   close(): void {
@@ -140,6 +151,13 @@ export class Auth {
     return resolved;
   }
 
+  private pins(req: Request): PinStore {
+    const { pins } = this.opts;
+    const digest = (text: string) => crypto.createHash('sha256').update(text).digest();
+    if (!pins || !crypto.timingSafeEqual(digest(req.get(SHELL_HEADER) ?? ''), digest(pins.token))) throw new HttpError(404, 'Not found');
+    return pins.store;
+  }
+
   private limited(limiter: RateLimiter, key: string): void {
     const wait = limiter.hit(key);
     if (wait > 0) throw new HttpError(429, `Too many attempts. Try again in ${Math.ceil(wait / 60)} minute(s).`);
@@ -199,8 +217,52 @@ export class Auth {
       const ok = await verifyPassword(body.password, user?.password_hash ?? (await dummyPasswordHash()));
       if (!user || !ok) throw new HttpError(401, 'Email or password is incorrect.');
       this.loginLimiter.reset(key);
+      this.opts.pins?.store.unblock(user.id);
       this.startSession(req, res, user);
       res.json({ user: toPublicUser(user) });
+    });
+
+    r.get('/auth/pin', (req, res) => {
+      res.json(this.pins(req).list());
+    });
+
+    r.post('/auth/pin/login', async (req, res) => {
+      const pins = this.pins(req);
+      const body = parse(z.object({ userId: z.string().max(100), pin: z.string().max(100) }), req.body);
+      const result = await pins.check(body.userId, body.pin);
+      const user = store.getUser(body.userId);
+      if (result !== true || !user) {
+        throw new HttpError(401, result ? `This PIN is not right. You have ${result} ${result === 1 ? 'try' : 'tries'} left.` : 'Too many wrong PINs. Please sign in with your password.');
+      }
+      this.startSession(req, res, user);
+      res.json({ user: toPublicUser(user) });
+    });
+
+    // The password is needed, so that nobody can give themselves a PIN on a computer left unattended.
+    r.put('/auth/pin', async (req, res) => {
+      const pins = this.pins(req);
+      const { user } = this.requireAuth(req);
+      const body = parse(z.object({ password: z.string().max(500), pin: z.string().max(100) }), req.body);
+      const problem = pinProblem(body.pin);
+      if (problem) throw new HttpError(400, problem);
+      this.limited(this.loginLimiter, `password:${user.id}`);
+      if (!(await verifyPassword(body.password, user.password_hash))) throw new HttpError(400, 'Your password is incorrect.');
+      this.loginLimiter.reset(`password:${user.id}`);
+      await pins.set(user.id, body.pin);
+      res.json(pins.list());
+    });
+
+    r.patch('/auth/pin', (req, res) => {
+      const pins = this.pins(req);
+      const { user } = this.requireAuth(req);
+      pins.setAtStart(user.id, parse(z.object({ atStart: z.boolean() }), req.body).atStart);
+      res.json(pins.list());
+    });
+
+    r.delete('/auth/pin', (req, res) => {
+      const pins = this.pins(req);
+      pins.remove(this.requireAuth(req).user.id);
+      res.json(pins.list());
     });
 
     r.post('/auth/logout', (req, res) => {
@@ -269,4 +331,4 @@ export class Auth {
   }
 }
 
-export { AuthStore };
+export { AuthStore, PinStore };

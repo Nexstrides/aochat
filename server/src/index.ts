@@ -1,7 +1,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import { DEFAULT_SETTINGS } from '@aochat/shared';
-import { Auth, AuthStore } from './auth/index.js';
+import { Auth, AuthStore, PinStore } from './auth/index.js';
 import { config } from './config.js';
 import { createDriverRegistry } from './connectors/index.js';
 import { SecretBox } from './crypto.js';
@@ -57,6 +57,7 @@ async function main(): Promise<void> {
     secureCookies: config.auth.secureCookies,
     allowedOrigins: config.auth.allowedOrigins,
     onSessionsEnded: (ids) => realtime?.endSessions(ids),
+    pins: config.shellToken ? { store: new PinStore(db, box), token: config.shellToken } : undefined,
   });
 
   const app = createApp({

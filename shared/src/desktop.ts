@@ -195,6 +195,57 @@ export function hostMatches(host: string, hosts: string[]): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Proxies: an account can connect through a server of the user's choice
+// ---------------------------------------------------------------------------
+
+export const PROXY_TYPES = { http: 'HTTP', https: 'HTTPS', socks5: 'SOCKS5' } as const;
+export type ProxyType = keyof typeof PROXY_TYPES;
+
+export interface ProxySettings {
+  type: ProxyType;
+  host: string;
+  port: number;
+  /** Empty when the proxy needs no sign-in. */
+  username: string;
+  /** Null keeps the password that is already saved. */
+  password: string | null;
+}
+
+/** What the workspace page gets to know about a saved proxy. The password stays in the shell. */
+export type ProxyInfo = Omit<ProxySettings, 'password'> & { hasPassword: boolean };
+
+export type ProxyCheck = { ip: string; country: string | null; error?: undefined } | { error: string };
+
+/** Only names and addresses: anything else could change the meaning of the browser's proxy rules. */
+export function isProxyHost(host: string): boolean {
+  return host.length <= 253 && (/^[a-z0-9_]([a-z0-9_.-]*[a-z0-9_])?$/i.test(host) || /^\[[0-9a-f:.]+\]$/i.test(host));
+}
+
+/**
+ * Read a proxy in any of the ways providers write it: host:port,
+ * host:port:user:password, user:password@host:port, or an address such as
+ * socks5://user:password@host:port. Null when it is none of these.
+ */
+export function parseProxy(text: string, type: ProxyType = 'http'): ProxySettings | null {
+  const decode = (s: string) => {
+    try {
+      return decodeURIComponent(s);
+    } catch {
+      return s;
+    }
+  };
+  const [, scheme, rest = ''] = /^(?:([a-z0-9]+):\/\/)?(.*?)\/?$/i.exec(text.trim()) ?? [];
+  const name = scheme?.toLowerCase().replace(/^socks5?h?$/, 'socks5');
+  if (name && !Object.hasOwn(PROXY_TYPES, name)) return null;
+  const first = /^([^:]*)(?::(.*))?@(\[[^\]]+\]|[^:@]+):(\d{1,5})$/.exec(rest);
+  const last = first ? null : /^(\[[^\]]+\]|[^:]+):(\d{1,5})(?::([^:]*):(.*))?$/.exec(rest);
+  const [host, digits, username, password] = first ? [first[3], first[4], decode(first[1]!), decode(first[2] ?? '')] : (last?.slice(1) ?? []);
+  const port = Number(digits);
+  if (!host || !isProxyHost(host) || port < 1 || port > 65535) return null;
+  return { type: (name as ProxyType | undefined) ?? type, host, port, username: username ?? '', password: password ?? '' };
+}
+
+// ---------------------------------------------------------------------------
 // Bridge between the workspace UI and the desktop shell (window.aochatDesktop)
 // ---------------------------------------------------------------------------
 
@@ -213,6 +264,8 @@ export interface WebViewState {
   unread: number | null;
   /** The web app signals activity without giving a number. */
   attention: boolean;
+  /** The account connects through a proxy of its own. */
+  proxied: boolean;
 }
 
 export interface WebNotification {
@@ -284,6 +337,12 @@ export interface DesktopBridge {
     /** Erase the account's sign-in and all its browser data from this computer. */
     forget(accountId: string): Promise<void>;
     openNotification(accountId: string, notificationId: string): void;
+    /** The proxy of each account that has one. */
+    proxies(): Promise<Record<string, ProxyInfo>>;
+    /** Connect an account through a proxy, or directly again with null. Answers with what is wrong, or null. */
+    setProxy(accountId: string, proxy: ProxySettings | null): Promise<string | null>;
+    /** Find out which address other sites see through a proxy. The account supplies a saved password. */
+    checkProxy(proxy: ProxySettings, accountId: string | null): Promise<ProxyCheck>;
     /** Silence sounds from accounts that are not on screen. */
     setQuiet(quiet: boolean): void;
   };

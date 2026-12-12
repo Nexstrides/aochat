@@ -1,11 +1,12 @@
 import { ACCENTS, type Accent, type DesktopSettings, type NotificationSettings, type UserSettings } from '@aochat/shared';
-import { AppWindow, Bell, Keyboard, Monitor, Moon, Palette, Sun } from 'lucide-react';
+import { AppWindow, Bell, Keyboard, KeyRound, Monitor, Moon, Palette, Sun } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { desktop } from '../lib/desktop';
 import { desktopSupported, playChime, requestDesktopPermission } from '../lib/notify';
 import { useApp } from '../store';
 import { Modal } from './Modal';
-import { Kbd, SegmentedControl, SHORTCUTS } from './ui';
+import { PinSettings } from './PinSettings';
+import { Kbd, SegmentedControl, SHORTCUTS, Toggle } from './ui';
 
 const ACCENT_SWATCH: Record<Accent, string> = {
   indigo: '#4f46e5',
@@ -38,40 +39,6 @@ function TestNotification() {
         </p>
       )}
     </div>
-  );
-}
-
-function Toggle({
-  label,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <label className={`flex items-center justify-between gap-4 py-2.5 ${disabled ? 'opacity-50' : ''}`}>
-      <div>
-        <div className="text-sm font-medium text-ink">{label}</div>
-        {hint && <div className="text-xs text-ink-muted">{hint}</div>}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition ${checked ? 'bg-accent' : 'bg-muted-strong'}`}
-      >
-        <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition ${checked ? 'translate-x-5' : ''}`} />
-      </button>
-    </label>
   );
 }
 
@@ -111,12 +78,17 @@ function DesktopTab() {
   );
 }
 
-type Tab = 'appearance' | 'notifications' | 'desktop' | 'shortcuts';
+type Tab = 'appearance' | 'notifications' | 'pin' | 'desktop' | 'shortcuts';
 
 const TABS: Array<{ id: Tab; label: string; icon: ReactNode }> = [
   { id: 'appearance', label: 'Appearance', icon: <Palette size={16} /> },
   { id: 'notifications', label: 'Notifications', icon: <Bell size={16} /> },
-  ...(desktop ? [{ id: 'desktop' as const, label: 'Desktop', icon: <AppWindow size={16} /> }] : []),
+  ...(desktop
+    ? [
+        { id: 'pin' as const, label: 'PIN', icon: <KeyRound size={16} /> },
+        { id: 'desktop' as const, label: 'Desktop', icon: <AppWindow size={16} /> },
+      ]
+    : []),
   { id: 'shortcuts', label: 'Shortcuts', icon: <Keyboard size={16} /> },
 ];
 
@@ -133,8 +105,8 @@ export function SettingsDialog({ initialTab = 'appearance' }: { initialTab?: Tab
   const dndActive = n.dndUntil !== null && n.dndUntil > Date.now();
 
   return (
-    <Modal title="Settings" onClose={() => setDialog(null)} width="max-w-xl">
-      <div className="mb-4 flex gap-1 border-b border-line" role="tablist">
+    <Modal title="Settings" onClose={() => setDialog(null)} width="max-w-2xl">
+      <div className="mb-4 flex flex-wrap gap-1 border-b border-line" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -276,6 +248,8 @@ export function SettingsDialog({ initialTab = 'appearance' }: { initialTab?: Tab
           </div>
         </div>
       )}
+
+      {tab === 'pin' && <PinSettings />}
 
       {tab === 'desktop' && <DesktopTab />}
 

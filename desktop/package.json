@@ -1,7 +1,7 @@
 {
   "name": "@aochat/desktop",
   "productName": "AOChat",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "All your chat apps in one desktop workspace.",
   "author": "AOChat",
   "private": true,
@@ -20,8 +20,9 @@
     "@aochat/shared": "0.1.0",
     "better-sqlite3": "^13.2.0",
     "cross-env": "^7.0.3",
-    "electron": "44.11.6",
+    "electron": "45.7.0",
     "electron-builder": "26.18.0",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "socks": "^2.8.11"
   }
 }

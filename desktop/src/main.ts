@@ -7,6 +7,7 @@ import {
   nativeImage,
   nativeTheme,
   Notification,
+  safeStorage,
   screen,
   session,
   shell,
@@ -18,7 +19,9 @@ import path from 'node:path';
 import type { DesktopAction, DesktopEvents, DesktopNotification, DesktopSettings, ViewBounds, WebAccountRef, WebCommand } from '@aochat/shared';
 import { attachContextMenu } from './contextMenu';
 import { buildMenu } from './menu';
-import { canOpenExternally } from './policy';
+import { canOpenExternally, isAccountId } from './policy';
+import { AccountProxies } from './proxies';
+import { workspaceSecret } from './secret';
 import { LocalServer } from './server';
 import { DesktopState } from './state';
 import { WebViews } from './webViews';
@@ -39,6 +42,7 @@ else app.setPath('userData', path.join(app.getPath('appData'), app.isPackaged ? 
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let views: WebViews | null = null;
+let proxies: AccountProxies;
 let server: LocalServer | null = null;
 let state: DesktopState;
 let origin = '';
@@ -223,6 +227,9 @@ function registerIpc(): void {
   on('desktop:web-command', (id: string, command: WebCommand) => views?.command(id, command));
   handle('desktop:web-forget', (id: string) => views?.forget(id));
   on('desktop:web-open-notification', (id: string, notificationId: string) => views?.openNotification(id, String(notificationId)));
+  handle('desktop:proxies', () => proxies.list());
+  handle('desktop:set-proxy', (id: string, proxy: unknown) => views?.setProxy(id, proxy) ?? null);
+  handle('desktop:check-proxy', (proxy: unknown, id: string | null) => proxies.check(proxy, isAccountId(id) ? id : null));
   on('desktop:web-quiet', (quiet: boolean) => views?.setQuiet(Boolean(quiet)));
 
   on('desktop:notify', (n: DesktopNotification) => {
@@ -262,6 +269,7 @@ function registerIpc(): void {
 
 async function start(): Promise<void> {
   state = new DesktopState(app.getPath('userData'));
+  proxies = new AccountProxies(state);
   WebViews.eraseForgotten(state);
 
   if (DEV_URL) {
@@ -270,12 +278,18 @@ async function start(): Promise<void> {
     server = new LocalServer({
       resources: RESOURCES,
       userData: app.getPath('userData'),
+      secret: (dataDir) => workspaceSecret(dataDir, safeStorage),
       onCrash: (restarting) => {
         if (!restarting && !quitting) dialog.showErrorBox('AOChat', 'The AOChat server keeps stopping. Please restart the app.');
       },
     });
     await server.start();
     origin = server.origin;
+    const { shellToken } = server;
+    // Only the workspace window uses this session. Chat apps have sessions of their own and never get the token.
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${origin}/api/auth/*`] }, ({ requestHeaders }, callback) => {
+      callback({ requestHeaders: { ...requestHeaders, 'X-AOChat-Shell': shellToken } });
+    });
   }
 
   // The workspace itself needs notifications only for its own alerts; everything else is off.
@@ -285,7 +299,7 @@ async function start(): Promise<void> {
 
   registerIpc();
   win = createWindow();
-  views = new WebViews(win, state, path.join(__dirname, 'webPreload.cjs'), path.join(__dirname, 'workerPreload.cjs'), {
+  views = new WebViews(win, state, proxies, path.join(__dirname, 'webPreload.cjs'), path.join(__dirname, 'workerPreload.cjs'), {
     state: (s) => emit('web-state', s),
     notification: (n) => emit('web-notification', n),
   });

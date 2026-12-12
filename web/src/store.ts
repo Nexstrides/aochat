@@ -8,6 +8,7 @@ import {
   type NewMessageEvent,
   type Platform,
   type PlatformInfo,
+  type ProxySettings,
   type UserDTO,
   type UserSettings,
   type WebNotification,
@@ -105,7 +106,7 @@ interface AppState {
   setDialog(dialog: Dialog): void;
   setLogin(login: LoginSessionDTO | null): void;
   /** Add an account that signs in on the app's own page, and open it. Resolves to an error message, or null. */
-  addWebAccount(input: { platform: Platform; url?: string; name?: string }): Promise<string | null>;
+  addWebAccount(input: { platform: Platform; url?: string; name?: string }, proxy?: ProxySettings | null): Promise<string | null>;
   setWebState(state: WebViewState): void;
   replaceWebStates(states: WebViewState[]): void;
   receiveWebNotification(n: WebNotification): Promise<void>;
@@ -407,9 +408,18 @@ export const useApp = create<AppState>()((set, get) => ({
     set({ login });
   },
 
-  async addWebAccount(input) {
+  async addWebAccount(input, proxy) {
     try {
-      const account = await api.addWebAccount(input);
+      // With a proxy the account stays off until the proxy is in place, so it never connects without it.
+      let account = await api.addWebAccount(proxy ? { ...input, enabled: false } : input);
+      if (proxy) {
+        const problem = await desktop!.web.setProxy(account.id, proxy).catch(() => 'The proxy could not be saved. Please try again.');
+        if (problem) {
+          await api.removeAccount(account.id);
+          return problem;
+        }
+        account = await api.updateAccount(account.id, { enabled: true });
+      }
       get().upsertAccount(account);
       set({ dialog: null });
       get().setScope(account.id);

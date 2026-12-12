@@ -1,5 +1,5 @@
 import { webAppOf, type AccountDTO } from '@aochat/shared';
-import { ArrowLeft, ArrowRight, ExternalLink, House, Loader2, MonitorDown, Power, RefreshCw, Settings2, WifiOff } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, House, Loader2, MonitorDown, Power, RefreshCw, Route, Settings2, WifiOff } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { desktop, useOverlayOpen } from '../lib/desktop';
 import { useApp } from '../store';
@@ -97,6 +97,11 @@ export function WebAccountView({ account }: { account: AccountDTO }) {
           <PlatformGlyph platform={account.platform} size={18} />
         </span>
         <h1 className="ml-1 min-w-0 flex-1 truncate text-sm font-semibold text-ink">{account.displayName}</h1>
+        {running && state?.proxied && (
+          <span className="mr-1 flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-text" title="This account connects only through its proxy">
+            <Route size={12} /> Proxy
+          </span>
+        )}
         {running && (
           <>
             <BarButton label="Back" disabled={!state?.canGoBack} onClick={() => command('back')}>
@@ -141,10 +146,15 @@ export function WebAccountView({ account }: { account: AccountDTO }) {
             </button>
           </Notice>
         ) : state?.status === 'error' ? (
-          <Notice icon={<WifiOff size={36} />} title={`Could not open ${appName}`} text={`${state.error ?? ''} AOChat keeps trying.`}>
+          <Notice icon={<WifiOff size={36} />} title={`Could not open ${appName}`} text={`${state.error ?? ''} AOChat keeps trying${state.proxied ? ' and does not connect without the proxy' : ''}.`}>
             <button className={button} onClick={() => command('reload')}>
               <RefreshCw size={15} /> Try now
             </button>
+            {state.proxied && (
+              <button className={button} onClick={() => setDialog({ type: 'account', accountId: account.id })}>
+                <Settings2 size={15} /> Proxy settings
+              </button>
+            )}
           </Notice>
         ) : (
           !still && (

@@ -24,6 +24,7 @@ import {
 } from '@aochat/shared';
 import { attachContextMenu } from './contextMenu';
 import { browserUserAgent, canOpenExternally, decideWindowOpen, isAccountId, isAppPage, loadErrorText, needsRealIdentity, parseTitle } from './policy';
+import type { AccountProxies } from './proxies';
 import type { DesktopState } from './state';
 
 /** Starting every account at once makes the first seconds sluggish, so space them out. */
@@ -35,7 +36,7 @@ const UNREAD_SETTLE_MS = 4_000;
 /** Alerts kept so that a click can still be passed on to the app. */
 const KEEP_ALERTS = 100;
 
-const ALWAYS_ALLOWED = new Set(['notifications', 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage', 'pointerLock', 'speaker-selection']);
+const ALWAYS_ALLOWED = new Set(['notifications', 'fullscreen', 'clipboard-sanitized-write', 'persistent-storage', 'pointerLock']);
 
 /** A notification raised through an app's service worker. */
 export interface WorkerAlert {
@@ -86,6 +87,7 @@ export class WebViews {
   constructor(
     private readonly win: BrowserWindow,
     private readonly store: DesktopState,
+    private readonly proxies: AccountProxies,
     private readonly preload: string,
     private readonly workerPreload: string,
     private readonly events: WebViewEvents,
@@ -149,7 +151,7 @@ export class WebViews {
     const v: View = {
       ref,
       view,
-      state: { accountId: ref.id, status: 'loading', error: null, busy: false, canGoBack: false, canGoForward: false, unread: null, attention: false },
+      state: { accountId: ref.id, status: 'loading', error: null, busy: false, canGoBack: false, canGoForward: false, unread: null, attention: false, proxied: this.proxies.has(ref.id) },
       retries: 0,
       retryTimer: null,
       unreadTimer: null,
@@ -191,7 +193,7 @@ export class WebViews {
     });
     wc.on('did-fail-load', (_e, code, description, _url, isMainFrame) => {
       // -3 is a navigation that another one replaced.
-      if (isMainFrame && code !== -3) this.fail(v, loadErrorText(code, description));
+      if (isMainFrame && code !== -3) this.fail(v, this.proxies.explain(v.ref.id, code) ?? loadErrorText(code, description));
     });
     wc.on('render-process-gone', (_e, details) => {
       if (details.reason !== 'clean-exit') this.fail(v, 'The page stopped unexpectedly.');
@@ -215,6 +217,7 @@ export class WebViews {
 
   /** Keep links, pop-ups and custom-scheme redirects of a page in the right place. */
   private guardWindow(wc: WebContents, v: View, openHere: (url: string) => void): void {
+    this.guardAddress(wc, v.ref.id);
     const usual = wc.session.getUserAgent();
     /** Pages that need the app's real identity are loaded again with it. */
     const reveal = (url: string) => {
@@ -271,6 +274,14 @@ export class WebViews {
     });
   }
 
+  /**
+   * Calls look for the fastest route, and any page can ask for the addresses found on the way.
+   * Keep the ones inside the user's network out, and with a proxy the computer's own as well.
+   */
+  private guardAddress(wc: WebContents, accountId: string): void {
+    wc.setWebRTCIPHandlingPolicy(this.proxies.has(accountId) ? 'disable_non_proxied_udp' : 'default_public_interface_only');
+  }
+
   private configureSession(ses: Session, ref: WebAccountRef): void {
     const { hosts } = webAppOf(ref)!;
     // Google's own apps share its sign-in rules, so they see the real identity throughout.
@@ -285,10 +296,19 @@ export class WebViews {
         return false;
       }
     };
-    ses.setPermissionCheckHandler((_wc, permission, origin) => fromApp(origin) && (ALWAYS_ALLOWED.has(permission) || permission === 'media'));
+    const mediaAllowed = (type: string) => this.store.data.mediaAllowed[ref.id]?.includes(type) ?? false;
+    ses.setPermissionCheckHandler((_wc, permission, origin, details) => {
+      if (!fromApp(origin)) return false;
+      if (permission === 'speaker-selection') return mediaAllowed('audio');
+      if (permission !== 'media') return ALWAYS_ALLOWED.has(permission);
+      // Only a request for the names of cameras and microphones has this origin. Those stay hidden until the user allows one.
+      if (details.securityOrigin) return mediaAllowed(details.mediaType ?? '');
+      // "Ask me" is not a possible answer. After a "no", apps would not offer calls; after this, the request below still asks.
+      return true;
+    });
     ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
       if (!fromApp(details.requestingUrl)) return callback(false);
-      if (ALWAYS_ALLOWED.has(permission)) return callback(true);
+      if (ALWAYS_ALLOWED.has(permission) || permission === 'speaker-selection') return callback(true);
       if (permission !== 'media') return callback(false);
       const types = (details as Electron.MediaAccessPermissionRequest).mediaTypes ?? [];
       this.askForMedia(ref.id, types).then(callback, () => callback(false));
@@ -391,6 +411,7 @@ export class WebViews {
     const ses = session.fromPartition(`persist:${partitionName(id)}`);
     await Promise.allSettled([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()]);
     delete this.store.data.mediaAllowed[id];
+    this.proxies.save(id, null);
     this.store.data.erase = [...new Set([...this.store.data.erase, id])];
     this.store.save();
   }
@@ -420,8 +441,39 @@ export class WebViews {
     if (v.retryTimer) clearTimeout(v.retryTimer);
     v.retryTimer = null;
     this.patch(v, { status: 'loading', error: null });
-    // Failures arrive through did-fail-load.
-    v.view.webContents.loadURL(url).catch(() => undefined);
+    const wc = v.view.webContents;
+    // Nothing may load before the proxy is in place.
+    this.proxies.apply(wc.session, v.ref.id).then(
+      () => {
+        // Failures arrive through did-fail-load.
+        if (this.views.get(v.ref.id) === v) wc.loadURL(url).catch(() => undefined);
+      },
+      (err: Error) => {
+        if (this.views.get(v.ref.id) === v) this.fail(v, err.message);
+      },
+    );
+  }
+
+  /** Change the proxy of an account and start its page again through it. Answers with what is wrong, or null. */
+  async setProxy(id: string, proxy: unknown): Promise<string | null> {
+    if (!isAccountId(id)) return 'This account does not exist.';
+    const problem = this.proxies.save(id, proxy);
+    const v = this.views.get(id);
+    if (problem || !v) return problem;
+    const wc = v.view.webContents;
+    this.guardAddress(wc, id);
+    this.patch(v, { proxied: this.proxies.has(id) });
+    if (v.retryTimer) clearTimeout(v.retryTimer);
+    if (!v.started) return null;
+    // Leave the page first, so that nothing it still has open reaches the app from the old address.
+    this.patch(v, { status: 'loading', error: null });
+    await wc.loadURL('about:blank').catch(() => undefined);
+    await wc.session.clearAuthCache();
+    await this.proxies.apply(wc.session, id).catch(() => undefined);
+    await wc.session.closeAllConnections();
+    v.retries = 0;
+    if (this.views.get(id) === v) this.load(v);
+    return null;
   }
 
   private fail(v: View, message: string): void {

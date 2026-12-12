@@ -24,6 +24,17 @@ describe('browser-based accounts', () => {
     await request(server.app).post('/api/accounts/web').send({ platform: 'demo' }).expect(400);
   });
 
+  it('can add an account turned off, for setting something up before it connects', async () => {
+    server = createTestServer();
+    const account = (await request(server.app).post('/api/accounts/web').send({ platform: 'telegram', enabled: false }).expect(201)).body as AccountDTO;
+    expect(account.enabled).toBe(false);
+    // Nobody may hear of it as running, not even for a moment.
+    const told = server.events.filter((e) => e.event === 'account:updated').map((e) => (e.payload as AccountDTO).enabled);
+    expect(told).not.toContain(true);
+    const on = await request(server.app).patch(`/api/accounts/${account.id}`).send({ enabled: true }).expect(200);
+    expect(on.body.enabled).toBe(true);
+  });
+
   it('adds mail, more chat apps and any secure website', async () => {
     server = createTestServer();
     const add = (body: object) => request(server.app).post('/api/accounts/web').send(body);

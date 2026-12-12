@@ -8,6 +8,7 @@ import { useApp } from '../store';
 import { AccountIcon } from './AccountIcon';
 import { Modal } from './Modal';
 import { PLATFORM_META } from './PlatformIcon';
+import { AccountProxy } from './ProxySettings';
 
 const SWATCHES = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#3b82f6', '#6366f1', '#a855f7', '#ec4899', '#64748b'];
 
@@ -184,6 +185,8 @@ export function AccountDialog({ accountId, onSignInAgain }: { accountId: string;
           className="h-5 w-5 accent-[var(--accent)]"
         />
       </label>
+
+      {isWeb && desktop && <AccountProxy accountId={account.id} />}
 
       <div className={`mt-4 grid grid-cols-2 gap-2 ${isWeb ? 'hidden' : ''}`}>
         {account.status === 'auth_required' ? (

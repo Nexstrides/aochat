@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Auth, AuthStore, type SignupMode } from '../src/auth/index.js';
+import { Auth, AuthStore, PinStore, type SignupMode } from '../src/auth/index.js';
 import { hashPassword, verifyPassword } from '../src/auth/passwords.js';
 import { createDriverRegistry } from '../src/connectors/index.js';
 import { SecretBox } from '../src/crypto.js';
@@ -20,7 +20,7 @@ afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
 });
 
-function setup(signup: SignupMode = 'open') {
+function setup(signup: SignupMode = 'open', desktop = false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aochat-auth-'));
   const db = openDatabase(':memory:');
   const store = new Store(db, new SecretBox('t'));
@@ -28,15 +28,17 @@ function setup(signup: SignupMode = 'open') {
   const drivers = createDriverRegistry({ telegram: { apiId: null, apiHash: null }, platforms: [], demo: true, demoOptions: { intervalMs: 0, replyDelayMs: 50 } });
   const ended: string[] = [];
   const manager = new AccountManager(store, drivers, { toUser() {} }, logger, path.join(dir, 'cache'));
-  const auth = new Auth({
+  const pins = { store: new PinStore(db, new SecretBox('t')), token: 'from the window' };
+  const options = {
     store: authStore,
     manager,
     logger,
     signup,
     sessionTtlMs: 24 * 3600_000,
-    secureCookies: 'auto',
-    onSessionsEnded: (ids) => ended.push(...ids),
-  });
+    secureCookies: 'auto' as const,
+    onSessionsEnded: (ids: string[]) => ended.push(...ids),
+  };
+  const auth = new Auth(desktop ? { ...options, pins } : options);
   const app = createApp({ manager, store, logger, resolveUser: auth.resolveUserId, guards: [auth.originCheck], publicRouters: [auth.router()] });
   cleanups.push(async () => {
     auth.close();
@@ -44,7 +46,9 @@ function setup(signup: SignupMode = 'open') {
     db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  return { app, store, authStore, manager, ended };
+  /** What happens to sign-ins when the app is started again. */
+  const restart = () => new Auth({ ...options, pins }).close();
+  return { app, db, store, authStore, manager, ended, restart };
 }
 
 const alice = { name: 'Alice', email: 'Alice@Example.com', password: 'correct horse battery' };
@@ -55,6 +59,88 @@ async function addDemo(agent: ReturnType<typeof request.agent>) {
   const done = await agent.post(`/api/logins/${start.body.loginId}`).send({ values: { name: 'D' } }).expect(200);
   return done.body.step.accountId as string;
 }
+
+describe('signing in with a PIN', () => {
+  const shell = { 'X-AOChat-Shell': 'from the window' };
+  const wrong = async (app: ReturnType<typeof setup>['app'], userId: string, pin = '000111') =>
+    (await request(app).post('/api/auth/pin/login').set(shell).send({ userId, pin }).expect(401)).body.error as string;
+
+  async function withPin() {
+    const server = setup('open', true);
+    const agent = request.agent(server.app);
+    const { id } = (await agent.post('/api/auth/signup').send(alice).expect(201)).body.user;
+    await agent.put('/api/auth/pin').set(shell).send({ password: alice.password, pin: '482913' }).expect(200);
+    return { ...server, agent, id: id as string };
+  }
+
+  it('opens the workspace without email or password', async () => {
+    const { app, db, id } = await withPin();
+    expect((await request(app).get('/api/auth/pin').set(shell).expect(200)).body).toEqual([{ userId: id, name: 'Alice', blocked: false, atStart: false }]);
+    const fresh = request.agent(app);
+    expect((await fresh.post('/api/auth/pin/login').set(shell).send({ userId: id, pin: '482913' }).expect(200)).body.user.id).toBe(id);
+    await fresh.get('/api/accounts').expect(200);
+    expect(JSON.stringify(db.prepare('SELECT * FROM pins').all())).not.toMatch(/482913|scrypt/);
+  });
+
+  it('is there only for the window of the desktop app', async () => {
+    const { app, agent, id } = await withPin();
+    await request(app).get('/api/auth/pin').expect(404);
+    await request(app).get('/api/auth/pin').set('X-AOChat-Shell', 'a guess').expect(404);
+    await request(app).post('/api/auth/pin/login').send({ userId: id, pin: '482913' }).expect(404);
+    await agent.delete('/api/auth/pin').expect(404);
+    await request(setup().app).get('/api/auth/pin').set(shell).expect(404);
+  });
+
+  it('needs the password to be set, and refuses PINs that are easy to guess', async () => {
+    const { agent, app } = await withPin();
+    const set = (body: object) => agent.put('/api/auth/pin').set(shell).send(body);
+    await set({ password: 'not the password', pin: '582914' }).expect(400);
+    for (const pin of ['123', '1234', '987654', '7777', '12a4', '1'.repeat(13), '']) await set({ password: alice.password, pin }).expect(400);
+    await request(app).put('/api/auth/pin').set(shell).send({ password: alice.password, pin: '582914' }).expect(401);
+  });
+
+  it('stops after five wrong PINs, even when they come at once, until the password is used', async () => {
+    const { app, db, id, restart } = await withPin();
+    expect(await wrong(app, id)).toBe('This PIN is not right. You have 4 tries left.');
+    const answers = await Promise.all(Array.from({ length: 12 }, () => wrong(app, id)));
+    expect(answers.filter((a) => a.startsWith('This PIN'))).toHaveLength(3);
+    expect(db.prepare('SELECT failures FROM pins').get()).toEqual({ failures: 5 });
+    // The right PIN is too late now, and starting the app again does not help.
+    restart();
+    expect(await wrong(app, id, '482913')).toBe('Too many wrong PINs. Please sign in with your password.');
+    expect((await request(app).get('/api/auth/pin').set(shell)).body[0].blocked).toBe(true);
+    await request(app).post('/api/auth/login').send({ email: alice.email, password: alice.password }).expect(200);
+    await request(app).post('/api/auth/pin/login').set(shell).send({ userId: id, pin: '482913' }).expect(200);
+  });
+
+  it('can be asked for at every start, changed and removed', async () => {
+    const { app, agent, id, restart } = await withPin();
+    restart();
+    await agent.get('/api/auth/me').expect(200);
+    expect((await agent.patch('/api/auth/pin').set(shell).send({ atStart: true }).expect(200)).body[0].atStart).toBe(true);
+    restart();
+    await agent.get('/api/auth/me').expect(401);
+    await agent.post('/api/auth/pin/login').set(shell).send({ userId: id, pin: '482913' }).expect(200);
+    await agent.put('/api/auth/pin').set(shell).send({ password: alice.password, pin: '730164' }).expect(200);
+    await wrong(app, id, '482913');
+    expect((await agent.delete('/api/auth/pin').set(shell).expect(200)).body).toEqual([]);
+    await wrong(app, id, '730164');
+    restart();
+    await agent.get('/api/auth/me').expect(200);
+  });
+
+  it('keeps people on one computer apart, and goes when the user does', async () => {
+    const { app, agent, id, db } = await withPin();
+    const other = request.agent(app);
+    const bobId = (await other.post('/api/auth/signup').send(bob).expect(201)).body.user.id;
+    await other.put('/api/auth/pin').set(shell).send({ password: bob.password, pin: '905172' }).expect(200);
+    await wrong(app, bobId, '482913');
+    expect((await request(app).post('/api/auth/pin/login').set(shell).send({ userId: bobId, pin: '905172' }).expect(200)).body.user.name).toBe('Bob');
+    await agent.delete('/api/auth/me').send({ password: alice.password }).expect(204);
+    expect(db.prepare('SELECT user_id FROM pins').all()).toEqual([{ user_id: bobId }]);
+    expect(id).not.toBe(bobId);
+  });
+});
 
 describe('passwords', () => {
   it('hashes with a random salt and verifies', async () => {

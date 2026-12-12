@@ -310,7 +310,7 @@ export class AccountManager {
   // Browser-based accounts (signed in through the platform's web app)
   // -------------------------------------------------------------------------
 
-  addWebAccount(userId: string, input: { platform: Platform; url?: string; name?: string }): AccountDTO {
+  addWebAccount(userId: string, input: { platform: Platform; url?: string; name?: string; enabled?: boolean }): AccountDTO {
     const { platform } = input;
     let webUrl: string | null = null;
     if (platform === 'website') {
@@ -334,6 +334,8 @@ export class AccountManager {
       profileName: name,
       credentials: {},
     });
+    // Added turned off when something has to be set up before it may connect.
+    if (input.enabled === false) this.store.updateAccountPrefs(row.id, { enabled: false });
     this.setStatus(row.id, 'connected');
     return this.store.getAccountDTO(row.id)!;
   }

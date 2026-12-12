@@ -117,6 +117,13 @@ export function isAccountId(id: unknown): id is string {
   return typeof id === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 }
 
+/** Plain-language reason when an account's own proxy is what failed, otherwise null. */
+export function proxyErrorText(code: number, rejected: boolean): string | null {
+  // Every net error about reaching, signing in to or going through a proxy.
+  if (![-21, -100, -101, -102, -105, -106, -111, -115, -118, -120, -121, -127, -130, -131, -136, -137, -140].includes(code)) return null;
+  return rejected ? 'The proxy did not accept the user name or password.' : 'There was no connection through the proxy. Check that it is running and that its address and type are right.';
+}
+
 /** Plain-language reason for a page that did not load. */
 export function loadErrorText(code: number, description: string): string {
   if (code === -106 || code === -105 || code === -21 || code === -137) return 'No internet connection.';

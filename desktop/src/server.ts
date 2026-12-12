@@ -1,4 +1,5 @@
 import { utilityProcess, type UtilityProcess } from 'electron';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -24,6 +25,8 @@ export interface ServerOptions {
   resources: string;
   /** Folder for the database, the encryption key and an optional .env file. */
   userData: string;
+  /** The key for stored tokens, unless the user set one. Undefined leaves it to the server. */
+  secret: (dataDir: string) => string | undefined;
   onCrash: (restarting: boolean) => void;
 }
 
@@ -32,6 +35,8 @@ export interface ServerOptions {
  * It is restarted if it crashes, on the same port so the workspace reconnects.
  */
 export class LocalServer {
+  /** Lets the server recognise requests from the app's own window. New at every start. */
+  readonly shellToken = crypto.randomBytes(32).toString('hex');
   private child: UtilityProcess | null = null;
   private port = 0;
   private stopping = false;
@@ -50,6 +55,8 @@ export class LocalServer {
 
   async start(): Promise<void> {
     if (!this.port) this.port = await pickPort();
+    const dataDir = path.join(this.opts.userData, 'workspace');
+    const secret = this.ownSecret() ? undefined : this.opts.secret(dataDir);
     const child = utilityProcess.fork(path.join(this.opts.resources, 'server', 'index.mjs'), [], {
       serviceName: 'AOChat server',
       stdio: 'pipe',
@@ -59,8 +66,10 @@ export class LocalServer {
         HOST: '127.0.0.1',
         PORT: String(this.port),
         AOCHAT_DESKTOP: '1',
+        AOCHAT_SHELL_TOKEN: this.shellToken,
         AOCHAT_ROOT: this.opts.userData,
-        AOCHAT_DATA_DIR: path.join(this.opts.userData, 'workspace'),
+        AOCHAT_DATA_DIR: dataDir,
+        ...(secret ? { AOCHAT_SECRET: secret } : {}),
         AOCHAT_WEB_DIST: path.join(this.opts.resources, 'web'),
       },
     });
@@ -82,6 +91,15 @@ export class LocalServer {
       });
     });
     child.once('exit', () => void this.recover());
+  }
+
+  /** AOCHAT_SECRET set by the user, in the environment or in the .env file the server reads. */
+  private ownSecret(): boolean {
+    if (process.env.AOCHAT_SECRET) return true;
+    return ['.env', '.env.local'].some((name) => {
+      const file = path.join(this.opts.userData, name);
+      return fs.existsSync(file) && /^\s*(export\s+)?AOCHAT_SECRET\s*=/m.test(fs.readFileSync(file, 'utf8'));
+    });
   }
 
   private async recover(): Promise<void> {

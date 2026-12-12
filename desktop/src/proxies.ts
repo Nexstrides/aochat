@@ -1,0 +1,205 @@
+import { app, net, safeStorage, session, type AuthInfo, type Session } from 'electron';
+import { isProxyHost, PROXY_TYPES, type ProxyCheck, type ProxyInfo, type ProxySettings } from '@aochat/shared';
+import { proxyErrorText } from './policy';
+import { SocksRelay } from './socksRelay';
+import type { DesktopState, StoredProxy } from './state';
+
+/** Answers with the address a request came from, and its country. */
+const CHECK_URL = 'https://www.cloudflare.com/cdn-cgi/trace';
+const CHECK_TIMEOUT_MS = 20_000;
+
+type Proxy = Omit<ProxySettings, 'password'> & { password: string };
+
+/** A proxy that a browser session uses right now. */
+interface Route {
+  proxy: Proxy;
+  relay: SocksRelay | null;
+  /** The address the browser itself connects to. */
+  host: string;
+  port: number;
+  rejected: boolean;
+}
+
+/** Point a session at its proxy, and at nothing else: without the proxy it has no connection at all. */
+async function openRoute(ses: Session, proxy: Proxy): Promise<Route> {
+  const relay = proxy.type === 'socks5' && proxy.username ? new SocksRelay(proxy) : null;
+  const host = relay ? '127.0.0.1' : proxy.host;
+  const port = relay ? await relay.start() : proxy.port;
+  await ses.setProxy({ mode: 'fixed_servers', proxyRules: `${relay ? 'http' : proxy.type}://${host}:${port}` });
+  // The browser ignores rules it cannot read and would then connect directly.
+  if (/DIRECT/i.test(await ses.resolveProxy('https://example.com/'))) {
+    relay?.close();
+    throw new Error('The proxy settings were not accepted.');
+  }
+  return { proxy, relay, host, port, rejected: false };
+}
+
+/** User name and password for the browser's next step towards the proxy, if it asks for the right one. */
+function answer(route: Route, auth: AuthInfo): [string, string] | null {
+  if (!auth.isProxy || auth.port !== route.port || auth.host.toLowerCase() !== route.host.toLowerCase().replace(/^\[|\]$/g, '')) return null;
+  if (route.relay) return [route.relay.username, route.relay.password];
+  return route.proxy.username ? [route.proxy.username, route.proxy.password] : null;
+}
+
+const refused = (route: Route) => route.rejected || Boolean(route.relay?.rejected);
+
+/** The proxy of each account: saved, applied to its browser session, and signed in to. */
+export class AccountProxies {
+  private readonly routes = new Map<string, { ses: Session; route: Route }>();
+  /** The last change of each account's session, so that changes happen one after the other. */
+  private readonly changes = new Map<string, Promise<void>>();
+
+  constructor(private readonly store: DesktopState) {
+    app.on('login', (event, contents, details, auth, callback) => {
+      const asking = [...this.routes.values()].filter(({ ses, route }) => (contents ? contents.session === ses : answer(route, auth)));
+      // Some requests do not say which page they belong to. Never guess between accounts.
+      const route = asking.length === 1 ? asking[0]!.route : undefined;
+      const login = route && answer(route, auth);
+      if (!login) return;
+      // Asked again for the same request: the answer was wrong.
+      route.rejected = !details.firstAuthAttempt;
+      if (route.rejected) return;
+      event.preventDefault();
+      callback(...login);
+    });
+  }
+
+  has(accountId: string): boolean {
+    return accountId in this.store.data.proxies;
+  }
+
+  list(): Record<string, ProxyInfo> {
+    return Object.fromEntries(
+      Object.entries(this.store.data.proxies).map(([id, { type, host, port, username, password }]) => [id, { type, host, port, username, hasPassword: Boolean(password) }]),
+    );
+  }
+
+  /** Save the proxy of an account. Answers with what is wrong, or null. */
+  save(accountId: string, input: unknown): string | null {
+    const before = this.store.data.proxies[accountId];
+    if (input === null) {
+      if (!before) return null;
+      delete this.store.data.proxies[accountId];
+    } else {
+      const proxy = this.read(input, accountId);
+      if (typeof proxy === 'string') return proxy;
+      if (proxy.password && !safeStorage.isEncryptionAvailable()) return 'This computer cannot store the password safely, so the proxy was not saved.';
+      const password = proxy.password && safeStorage.encryptString(proxy.password).toString('base64');
+      this.store.data.proxies[accountId] = { ...proxy, password };
+    }
+    if (!this.store.save()) {
+      if (before) this.store.data.proxies[accountId] = before;
+      else delete this.store.data.proxies[accountId];
+      return 'The proxy could not be saved on this computer, so nothing was changed.';
+    }
+    this.close(accountId);
+    return null;
+  }
+
+  /** Make a session use the account's proxy, or the computer's own settings. Call before it loads anything. */
+  apply(ses: Session, accountId: string): Promise<void> {
+    const before = this.changes.get(accountId);
+    // Without a proxy now or before, the session already is as it should be.
+    if (!before && !this.has(accountId)) return Promise.resolve();
+    const change = (before ?? Promise.resolve()).catch(() => undefined).then(() => this.applyNow(ses, accountId));
+    this.changes.set(accountId, change);
+    return change;
+  }
+
+  private async applyNow(ses: Session, accountId: string): Promise<void> {
+    if (this.routes.get(accountId)?.ses === ses) return;
+    const stored = this.store.data.proxies[accountId];
+    if (!stored) return ses.setProxy({ mode: 'system' });
+    const route = await openRoute(ses, { ...stored, password: this.reveal(stored) });
+    if (this.store.data.proxies[accountId] !== stored) {
+      // Changed in the meantime.
+      route.relay?.close();
+      return this.applyNow(ses, accountId);
+    }
+    this.close(accountId);
+    this.routes.set(accountId, { ses, route });
+  }
+
+  /** What a failed page load means for an account with a proxy. Null when the proxy is not to blame. */
+  explain(accountId: string, code: number): string | null {
+    const route = this.routes.get(accountId)?.route;
+    return route ? proxyErrorText(code, refused(route)) : null;
+  }
+
+  /** Ask a website which address it sees when called through the proxy. */
+  async check(input: unknown, accountId: string | null): Promise<ProxyCheck> {
+    const proxy = this.read(input, accountId);
+    if (typeof proxy === 'string') return { error: proxy };
+    // Lives in memory only and knows nothing about any account.
+    const ses = session.fromPartition('proxy-check');
+    let route: Route | null = null;
+    try {
+      // Nothing of an earlier check may make this one succeed.
+      await ses.closeAllConnections();
+      await ses.clearAuthCache();
+      const opened = (route = await openRoute(ses, proxy));
+      const text = await new Promise<string>((resolve, reject) => {
+        const request = net.request({ url: CHECK_URL, session: ses, credentials: 'omit', cache: 'no-store' });
+        const timer = setTimeout(() => request.abort(), CHECK_TIMEOUT_MS);
+        const fail = (err?: Error) => {
+          clearTimeout(timer);
+          reject(err ?? new Error('The request was given up'));
+        };
+        let asked = false;
+        request.on('login', (auth, callback) => {
+          const login = answer(opened, auth);
+          if (login && !asked) {
+            asked = true;
+            return callback(...login);
+          }
+          opened.rejected = true;
+          request.abort();
+        });
+        request.on('abort', () => fail());
+        request.on('error', fail);
+        request.on('response', (response) => {
+          let body = '';
+          response.on('data', (chunk) => (body = (body + String(chunk)).slice(0, 10_000)));
+          response.on('end', () => {
+            clearTimeout(timer);
+            resolve(body);
+          });
+        });
+        request.end();
+      });
+      const ip = /^ip=([0-9a-f.:]+)$/im.exec(text)?.[1];
+      if (!ip) return { error: refused(opened) ? proxyErrorText(-127, true)! : 'The proxy answered, but did not open the test page.' };
+      return { ip, country: /^loc=([A-Z]{2})$/m.exec(text)?.[1] ?? null };
+    } catch {
+      return { error: proxyErrorText(-130, Boolean(route && refused(route)))! };
+    } finally {
+      route?.relay?.close();
+    }
+  }
+
+  /** Checked settings with the password filled in, or what is wrong with them. */
+  private read(input: unknown, accountId: string | null): Proxy | string {
+    const p = input as Partial<Record<keyof ProxySettings, unknown>> | null;
+    if (typeof p?.type !== 'string' || !Object.hasOwn(PROXY_TYPES, p.type)) return 'Choose the type of proxy.';
+    if (typeof p.host !== 'string' || !isProxyHost(p.host)) return 'Enter the address of the proxy.';
+    if (!Number.isInteger(p.port) || Number(p.port) < 1 || Number(p.port) > 65535) return 'Enter the port of the proxy.';
+    const username = typeof p.username === 'string' ? p.username.slice(0, 255) : '';
+    const saved = accountId ? this.store.data.proxies[accountId] : undefined;
+    const password = typeof p.password === 'string' ? p.password.slice(0, 255) : saved ? this.reveal(saved) : '';
+    return { type: p.type as Proxy['type'], host: p.host, port: Number(p.port), username, password: username ? password : '' };
+  }
+
+  private reveal(stored: StoredProxy): string {
+    try {
+      return stored.password && safeStorage.decryptString(Buffer.from(stored.password, 'base64'));
+    } catch {
+      // Saved by another Windows account. The proxy will refuse it, and the user can enter it again.
+      return '';
+    }
+  }
+
+  private close(accountId: string): void {
+    this.routes.get(accountId)?.route.relay?.close();
+    this.routes.delete(accountId);
+  }
+}

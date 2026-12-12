@@ -39,6 +39,8 @@ export const config = {
   /** Running inside the desktop app. */
   desktop: boolEnv('AOCHAT_DESKTOP'),
   secret: process.env.AOCHAT_SECRET ?? null,
+  /** Sent along by the desktop app's own window, and known to nothing else. Turns on signing in with a PIN. */
+  shellToken: process.env.AOCHAT_SHELL_TOKEN ?? null,
   /** Allowed browser origin for CORS in development (Vite dev server). */
   corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
   demo: boolEnv('AOCHAT_DEMO'),

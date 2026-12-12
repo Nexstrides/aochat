@@ -11,7 +11,7 @@ AOChat comes in two forms that share the same code:
 
 | Area | What you get |
 | --- | --- |
-| Accounts | Any number of accounts per app, side by side, each with its own separate sign-in. Rename, colour, disable, reconnect or remove each one. |
+| Accounts | Any number of accounts per app, side by side, each with its own separate sign-in and, if you like, its own proxy. Rename, colour, disable, reconnect or remove each one. |
 | Icons | Choose an icon per account: the app logo, initials, an emoji or your own picture. Three sidebar icon sizes. |
 | Inbox | Unified chat list across every account, or one account at a time. Search, unread and archived filters, pin, mute, archive, mark as read. |
 | Chat | History with infinite scroll, replies, edits and deletions from the platform, read receipts, photos with a lightbox, video, voice, files, emoji picker, drafts that survive a reload. |
@@ -52,6 +52,24 @@ For mail services that show their unread count in the page title, such as Gmail,
 
 Right-click an account in the sidebar to rename it, change its icon, turn it off or remove it. Removing an account erases its sign-in from this computer. The sidebar icon size is under **Settings → Appearance**; starting with Windows and running in the tray are under **Settings → Desktop**.
 
+### Signing in with a PIN
+
+Under **Settings → PIN**, set a PIN of 4 to 12 digits to open AOChat without your email and password. Setting it needs your password once.
+
+- The PIN works only in the desktop app on this computer. Your password keeps working.
+- After five wrong PINs in a row, AOChat asks for your password.
+- AOChat keeps you signed in between starts. To be asked each time, turn on **Ask for the PIN every time AOChat starts**. Your accounts then connect, and messages arrive, once you have entered it.
+- The PIN keeps others out of the AOChat window. It does not encrypt the files listed under [Where data is kept](#where-data-is-kept).
+
+### Using a proxy for an account
+
+Each browser sign-in account can have its own HTTP, HTTPS or SOCKS5 proxy, with or without a user name and password. Turn on **Connect through a proxy** in the **Add an account** window, so the app's first page already opens through it, or use **Proxy** in the account's settings. You can paste the whole line from your provider, such as `host:port:user:password`. **Check proxy** asks cloudflare.com which address it sees.
+
+- The account connects only through its proxy. If the proxy is down, the account shows an error and does not fall back to your own address. Calls cannot reveal your address either, though they may not work.
+- Accounts without a proxy use the connection of the computer, including a proxy set in Windows. Calls go past that Windows proxy, so an app can still see your own address; only a proxy set in AOChat prevents this.
+- Links that open in your normal browser do not use the proxy.
+- Choose a proxy you trust that keeps the same address, ideally in the country you normally use the app from. Apps may ask you to sign in again when the address jumps around, and shared or free proxies often have a worse reputation than your own connection.
+
 ### If you get no notifications
 
 1. Open **Settings → Notifications** in AOChat and choose **Show a test notification**. If nothing appears, turn on AOChat under **System → Notifications** in Windows Settings and switch off Focus assist.
@@ -61,6 +79,15 @@ Right-click an account in the sidebar to rename it, change its icon, turn it off
 ### Where data is kept
 
 `%APPDATA%\AOChat` for the installed app and `%APPDATA%\AOChat Dev` for `npm run desktop`. Set `AOCHAT_USER_DATA` to use another folder. Uninstalling keeps this folder; delete it to erase everything.
+
+| In that folder | What it holds | Encrypted |
+| --- | --- | --- |
+| `Partitions\web-…` | One folder per browser sign-in account, with its cookies and site data. This is what keeps the account signed in. | Cookies: yes, with your Windows account. Site data: no. Telegram and WhatsApp, for example, keep their sign-ins there. |
+| `workspace\aochat.db` | Your AOChat profile, contacts, notes and the messages in the inbox. | Passwords are hashed, and tokens of accounts connected through an API are encrypted. The rest is not. |
+| `workspace\secret.protected` | The key to those tokens. | Yes, with your Windows account. |
+| `desktop.json` | Window and tray settings, and proxies. | Proxy passwords: yes, with your Windows account. |
+
+Nothing in the folder is sent to us. Anyone who can read it can use the sign-ins that are not encrypted, and the app cannot encrypt them itself, because the browser engine inside writes them. To protect them if the computer is lost or stolen, turn on BitLocker or device encryption in Windows. Also lock Windows when you leave, and do not share or sync the folder. What is encrypted with your Windows account cannot be read on another computer or after an administrator resets your Windows password; you then sign in again.
 
 ### Releasing a new version
 
@@ -170,15 +197,16 @@ All settings are environment variables, optionally in a `.env` file at the repos
 
 ## Security
 
-- **Stored secrets.** Telegram sessions, WhatsApp keys and Discord and Slack tokens are encrypted at rest with AES-256-GCM. Back up `AOCHAT_SECRET` or `data/secret.key` together with the database.
+- **Stored secrets.** Telegram sessions, WhatsApp keys and Discord and Slack tokens are encrypted at rest with AES-256-GCM. Back up `AOCHAT_SECRET` or `data/secret.key` together with the database. The desktop app encrypts this key with your Windows account.
 - **Passwords** are hashed with scrypt. Sign-in, sign-up and password changes are rate limited.
+- **PINs** are for the desktop app only. They are hashed, then encrypted with the key above. Five wrong tries in a row block the PIN until the next sign-in with the password, also after a restart.
 - **Sessions** use an HttpOnly, SameSite=Lax cookie; only a SHA-256 hash of the token is stored. Changing your password signs out your other devices.
 - **Cross-site requests.** State-changing API calls and realtime connections are rejected when the browser `Origin` does not match the host. Behind a reverse proxy, forward the original host, for example `proxy_set_header Host $host;` in nginx, or list your public origin in `AOCHAT_ALLOWED_ORIGINS`.
 - **Media.** Files from chats are served with a sandboxing Content-Security-Policy and `nosniff`; only images, video and audio render inline.
 - **HTTPS.** Run behind TLS when the server is reachable from other machines. Cookies become `Secure` automatically over HTTPS.
 
-- **Desktop app.** Chat app pages run sandboxed, with no access to AOChat or your files, and can post to the inbox only from the app's own site. Links to other sites open in your browser. Pages must ask before using the microphone or camera, and cannot read your location. The built-in server accepts connections from this computer only.
-- **Chat app sign-ins** in the desktop app are stored like in any browser. The installed app encrypts cookies, but other site data (which Telegram and WhatsApp use for their sign-ins) is not encrypted, so protect your Windows account.
+- **Desktop app.** Chat app pages run sandboxed, with no access to AOChat or your files, and can post to the inbox only from the app's own site. Links to other sites open in your browser. Pages must ask before using the microphone or camera, see no device names until you allow one, and cannot read your location or the addresses inside your network. The built-in server accepts connections from this computer only.
+- **Chat app sign-ins** in the desktop app are stored like in any browser. The installed app encrypts cookies, but other site data (which Telegram and WhatsApp use for their sign-ins) is not encrypted. See [Where data is kept](#where-data-is-kept).
 
 ## Keyboard shortcuts
 
@@ -251,6 +279,7 @@ Add the driver to `server/src/connectors/index.ts` and a name, colour and icon t
 - Accounts added by browser sign-in fill the unified inbox from notifications only: no older messages, and you reply on the app's own page. If you turn off notifications inside a chat app, AOChat does not see its messages.
 - Google accepts the sign-in page only when AOChat identifies itself truthfully, which it does. Google may still refuse some accounts, for example ones managed by an organisation.
 - Chat apps can change their pages or stop supporting embedded browsers at any time, which may break their sign-in or unread counts.
+- Proxies work for browser sign-in accounts, not for API connections.
 - API connections: sending is text only; attachments can be viewed and downloaded but not uploaded yet.
 - Slack thread replies appear in the main timeline as replies to their parent message.
 - WhatsApp history beyond the initial sync is not fetched on demand.

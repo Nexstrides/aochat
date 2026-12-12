@@ -126,4 +126,13 @@ export const migrations: string[] = [
   `
   ALTER TABLE accounts ADD COLUMN web_url TEXT;
   `,
+  // 7: PIN in place of the password (desktop app)
+  `
+  CREATE TABLE pins (
+    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    pin TEXT NOT NULL,
+    failures INTEGER NOT NULL DEFAULT 0,
+    at_start INTEGER NOT NULL DEFAULT 0
+  );
+  `,
 ];
