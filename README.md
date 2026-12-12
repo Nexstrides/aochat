@@ -1,0 +1,226 @@
+# AOChat
+
+One workspace for all your chat and mail apps. Sign in to several Telegram, WhatsApp, Discord, Slack, Gmail, Outlook and other accounts, switch between them in one window, keep notes and tags on contacts, and get notifications in one place.
+
+AOChat comes in two forms that share the same code:
+
+- **Desktop app** (recommended): you sign in on each app's own page, as you would in a browser. No API keys or bot tokens. Works with 13 chat apps, 6 mail services and any other website.
+- **Web app**: runs on a server and connects to Telegram, WhatsApp, Discord and Slack through their APIs.
+
+## Features
+
+| Area | What you get |
+| --- | --- |
+| Accounts | Any number of accounts per app, side by side, each with its own separate sign-in. Rename, colour, disable, reconnect or remove each one. |
+| Icons | Choose an icon per account: the app logo, initials, an emoji or your own picture. Three sidebar icon sizes. |
+| Inbox | Unified chat list across every account, or one account at a time. Search, unread and archived filters, pin, mute, archive, mark as read. |
+| Chat | History with infinite scroll, replies, edits and deletions from the platform, read receipts, photos with a lightbox, video, voice, files, emoji picker, drafts that survive a reload. |
+| Contacts | Contacts imported from every account, with search, platform and tag filters, favourites, private notes, and a Message button that opens or creates the direct chat. |
+| Notifications | In-app pop-ups, desktop notifications, sound, message previews, per-chat mute, do-not-disturb, unread count in the tab title. |
+| Workspace users | Sign up, sign in, profile, password change, signed-in devices with remote sign-out, account deletion. Every user's accounts and chats are private to them. |
+| Interface | Light, dark and system themes, five accent colours, compact density, phone layout, Ctrl/⌘ K command palette and keyboard shortcuts. |
+
+## Desktop app
+
+Requirements to build it: Node.js 22.12 or newer.
+
+```bash
+npm install
+npm run desktop        # build and start
+npm run desktop:dist   # build the Windows installer in desktop/release
+```
+
+The installer needs no administrator rights. It is not code-signed, so Windows SmartScreen shows a warning the first time it runs. To avoid that for other people, sign it with a [code signing certificate](https://www.electron.build/code-signing). Only Windows has been built and tested.
+
+### Signing in to chat apps
+
+1. Create your AOChat account. It stays on this computer.
+2. Choose an app with the **+** button.
+3. Sign in on the page that opens:
+
+| | Apps |
+| --- | --- |
+| Chat | Telegram, WhatsApp, Discord, Slack, Messenger, Instagram, Microsoft Teams, Google Chat, Google Messages, LinkedIn, X, Zalo, Element |
+| Mail | Gmail, Outlook.com, Outlook for work, Yahoo Mail, Proton Mail, iCloud Mail |
+| Anything else | **Another website**, by its https address |
+
+Add the same app again for another account. Each account has its own browser storage, so they never share a sign-in. AOChat does not see your passwords; they go straight to the chat app's site.
+
+Every enabled account keeps running in the background. When a chat app raises a notification, AOChat shows it, counts it and adds the message and sender to **All chats** and **Contacts**. Older conversations are on the app's own page.
+
+For mail services that show their unread count in the page title, such as Gmail, AOChat also alerts you when that count goes up.
+
+Right-click an account in the sidebar to rename it, change its icon, turn it off or remove it. Removing an account erases its sign-in from this computer. The sidebar icon size is under **Settings → Appearance**; starting with Windows and running in the tray are under **Settings → Desktop**.
+
+### If you get no notifications
+
+1. Open **Settings → Notifications** in AOChat and choose **Show a test notification**. If nothing appears, turn on AOChat under **System → Notifications** in Windows Settings and switch off Focus assist.
+2. If the test works, check the notification settings inside the app itself. Muted chats and apps set to "mentions only" stay quiet. AOChat turns on Discord's desktop notifications once, because its web version starts with them off. Outlook needs its own switch: **Settings → General → Notifications**.
+3. Apps usually raise no alert while you are looking at them.
+
+### Where data is kept
+
+`%APPDATA%\AOChat` for the installed app and `%APPDATA%\AOChat Dev` for `npm run desktop`. Set `AOCHAT_USER_DATA` to use another folder. Uninstalling keeps this folder; delete it to erase everything.
+
+## Web app
+
+Requirements: Node.js 22.12 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Open <http://127.0.0.1:5173>. The first person to sign up owns the workspace.
+
+To look around without connecting real accounts, start in demo mode. It adds a simulated **Demo** platform with chats, replies and incoming messages:
+
+```bash
+npm run dev:demo
+```
+
+### Production
+
+```bash
+npm run build
+NODE_ENV=production npm start
+```
+
+The server serves the built web app and the API on port 4000. Put it behind an HTTPS reverse proxy for anything beyond your own machine (see [Security](#security)).
+
+## Connecting through APIs
+
+The web app uses these connections. In the desktop app they are optional, under **Add account → Advanced**. They bring full history and replies into the unified inbox, but need more setup.
+
+### Telegram
+
+Telegram accounts sign in like an official client: phone number, then the login code Telegram sends to your other devices, then your two-step verification password if you use one.
+
+Each workspace needs a Telegram API ID and hash. Create them at <https://my.telegram.org/apps> and either set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` on the server, or enter them in the sign-in form.
+
+### WhatsApp
+
+WhatsApp links as a device, the same way as WhatsApp Web. Choose WhatsApp, then on your phone open **Settings → Linked devices → Link a device** and scan the QR code.
+
+WhatsApp has no public API for personal accounts, so this uses the WhatsApp Web protocol through [Baileys](https://github.com/WhiskeySockets/Baileys). WhatsApp does not endorse unofficial clients and may restrict accounts that use them. Recent history arrives once, right after linking, and is kept in the workspace database.
+
+### Discord
+
+Discord only allows third-party apps to connect as a **bot**, not as your user account.
+
+1. Create an application at <https://discord.com/developers/applications> and open **Bot**.
+2. Turn on **Message Content Intent**.
+3. Copy the bot token into AOChat.
+4. If the bot is in no server yet, AOChat shows an invite link. Add it to the servers you want.
+
+You then see the channels the bot can read, can post as the bot, and receive direct messages people send to the bot. Discord bots have no read state, so unread counts are tracked by AOChat.
+
+### Slack
+
+Slack connects as **you**, through a Slack app you install in your workspace.
+
+1. Go to <https://api.slack.com/apps>, choose **Create New App → From a manifest**, and paste [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json).
+2. Install the app to your workspace and copy the **User OAuth Token** (`xoxp-…`).
+3. Under **Basic Information → App-Level Tokens**, create a token with the `connections:write` scope (`xapp-…`).
+4. Paste both tokens into AOChat.
+
+The app uses Socket Mode, so the server needs no public URL. Removing the account in AOChat does not revoke the tokens; uninstall the app in Slack for that.
+
+## Configuration
+
+All settings are environment variables, optionally in a `.env` file at the repository root (web app) or in the data folder (desktop app). See [`.env.example`](.env.example) for the full list.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT`, `HOST` | `4000`, `127.0.0.1` | Where the server listens. |
+| `AOCHAT_DATA_DIR` | `data` | Database, encryption key and media cache. |
+| `AOCHAT_SECRET` | generated | Key for encrypting stored sessions and tokens. |
+| `AOCHAT_SIGNUP` | `open` | `open`, `first-user` or `closed`. |
+| `AOCHAT_PLATFORMS` | all | Comma-separated platforms to offer. |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | unset | Telegram API credentials for every user. |
+| `AOCHAT_DEMO` | off | Enable the simulated Demo platform. |
+| `AOCHAT_USER_DATA` | see [above](#where-data-is-kept) | Desktop app only: folder for all its data. |
+
+## Security
+
+- **Stored secrets.** Telegram sessions, WhatsApp keys and Discord and Slack tokens are encrypted at rest with AES-256-GCM. Back up `AOCHAT_SECRET` or `data/secret.key` together with the database.
+- **Passwords** are hashed with scrypt. Sign-in, sign-up and password changes are rate limited.
+- **Sessions** use an HttpOnly, SameSite=Lax cookie; only a SHA-256 hash of the token is stored. Changing your password signs out your other devices.
+- **Cross-site requests.** State-changing API calls and realtime connections are rejected when the browser `Origin` does not match the host. Behind a reverse proxy, forward the original host, for example `proxy_set_header Host $host;` in nginx, or list your public origin in `AOCHAT_ALLOWED_ORIGINS`.
+- **Media.** Files from chats are served with a sandboxing Content-Security-Policy and `nosniff`; only images, video and audio render inline.
+- **HTTPS.** Run behind TLS when the server is reachable from other machines. Cookies become `Secure` automatically over HTTPS.
+
+- **Desktop app.** Chat app pages run sandboxed, with no access to AOChat or your files, and can post to the inbox only from the app's own site. Links to other sites open in your browser. Pages must ask before using the microphone or camera, and cannot read your location. The built-in server accepts connections from this computer only.
+- **Chat app sign-ins** in the desktop app are stored like in any browser. The installed app encrypts cookies, but other site data (which Telegram and WhatsApp use for their sign-ins) is not encrypted, so protect your Windows account.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| Ctrl/⌘ K | Search chats, accounts and commands |
+| Alt ↑ / Alt ↓ | Previous or next chat |
+| Alt Shift ↓ | Next unread chat |
+| / | Search the chat list |
+| Esc | Close the chat, reply, menu or dialog |
+| Enter / Shift Enter | Send / new line |
+| ? | Show shortcuts |
+
+These also work while a chat app's page is open in the desktop app:
+
+| Keys | Action |
+| --- | --- |
+| Ctrl Shift Space | Search AOChat |
+| Ctrl 1 | All chats |
+| Ctrl 2 … 9 | First to eighth account |
+| Ctrl + / Ctrl − / Ctrl 0 | Zoom the open page |
+| Ctrl R | Reload the open page |
+
+## Development
+
+```bash
+npm run dev          # server on :4000 and web client on :5173 with hot reload
+npm run dev:demo     # same, with the Demo platform
+npm run dev:desktop  # desktop app on top of the dev server and hot-reloading client
+npm test             # server and desktop test suites (Vitest)
+npm run typecheck    # all packages
+npm run build        # production build of web and server
+```
+
+`.npmrc` sets `legacy-peer-deps`, which works around an npm 10 resolver bug with Vitest's optional peer dependencies.
+
+### Project layout
+
+```
+shared/   Types shared by server and client (DTOs, login steps, socket events)
+server/   Express API, Socket.IO, SQLite storage, platform connectors
+  src/connectors/   telegram, whatsapp, discord, slack, demo
+  src/services/     account manager: live connectors, login flows, event ingestion
+  src/auth/         users, sessions, passwords, rate limiting
+  src/db/           migrations and data access
+web/      React client (Vite, Tailwind CSS, Zustand)
+desktop/  Electron shell: windows, tray, one isolated browser view per web account
+docs/     Slack app manifest
+```
+
+### Adding an app to the desktop version
+
+Add its name, address and hosts to `WEB_APPS` in `shared/src/desktop.ts`, its id to `WebOnlyPlatform` in `shared/src/index.ts`, and a colour and icon to `web/src/components/PlatformIcon.tsx`.
+
+### Adding an API connection
+
+Every platform the server connects to implements the same small contract in `server/src/connectors/types.ts`:
+
+- a **login flow** that returns steps (a form, a QR code, progress, done), which the web client renders without platform-specific code;
+- a **connector** that lists chats, fetches and sends messages, marks chats read, lists contacts, and emits events for new, edited and deleted messages, read state and connection status.
+
+Add the driver to `server/src/connectors/index.ts` and a name, colour and icon to `web/src/components/PlatformIcon.tsx`. Storage, realtime updates, notifications and the UI work unchanged.
+
+## Known limitations
+
+- Accounts added by browser sign-in fill the unified inbox from notifications only: no older messages, and you reply on the app's own page. If you turn off notifications inside a chat app, AOChat does not see its messages.
+- Google accepts the sign-in page only when AOChat identifies itself truthfully, which it does. Google may still refuse some accounts, for example ones managed by an organisation.
+- Chat apps can change their pages or stop supporting embedded browsers at any time, which may break their sign-in or unread counts.
+- API connections: sending is text only; attachments can be viewed and downloaded but not uploaded yet.
+- Slack thread replies appear in the main timeline as replies to their parent message.
+- WhatsApp history beyond the initial sync is not fetched on demand.
+- Discord unread counts start at zero, because bots have no read state.

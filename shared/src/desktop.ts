@@ -1,0 +1,298 @@
+import type { Platform, ThemePreference } from './index';
+
+// ---------------------------------------------------------------------------
+// Browser sign-in: accounts that run the chat app's own web version inside the
+// desktop app, so people sign in exactly as they would in a browser.
+// ---------------------------------------------------------------------------
+
+export interface WebAppInfo {
+  name: string;
+  kind: 'chat' | 'mail';
+  /** Page opened for the account. Shows the sign-in page until the user signs in. */
+  url: string;
+  /** Hosts that belong to the app itself; subdomains are included. Only they can post to the inbox. */
+  hosts: string[];
+  /** Paths that are the app, on hosts that also serve other pages. Everything else opens in the browser. */
+  paths?: RegExp;
+  /** How people sign in, shown while they pick an app. */
+  signIn: string;
+  /** What to switch on inside the app, when it raises no alerts until asked to. */
+  alerts?: string;
+}
+
+const MICROSOFT_MAIL = ['outlook.live.com', 'outlook.office.com', 'outlook.office365.com', 'outlook.cloud.microsoft'];
+const OUTLOOK_ALERTS = 'In Outlook, open Settings, then General, then Notifications, and turn on desktop notifications.';
+
+/** Apps with a web version people can sign in to, in the order they are offered. */
+export const WEB_APPS: Partial<Record<Platform, WebAppInfo>> = {
+  telegram: {
+    name: 'Telegram',
+    kind: 'chat',
+    url: 'https://web.telegram.org/a/',
+    hosts: ['web.telegram.org'],
+    signIn: 'QR code or phone number',
+  },
+  whatsapp: {
+    name: 'WhatsApp',
+    kind: 'chat',
+    url: 'https://web.whatsapp.com/',
+    hosts: ['web.whatsapp.com'],
+    signIn: 'QR code from your phone',
+  },
+  discord: {
+    name: 'Discord',
+    kind: 'chat',
+    url: 'https://discord.com/app',
+    hosts: ['discord.com'],
+    paths: /^\/(app|channels|login|register)\b/,
+    signIn: 'Email and password, or QR code',
+  },
+  slack: {
+    name: 'Slack',
+    kind: 'chat',
+    url: 'https://app.slack.com/client',
+    hosts: ['slack.com'],
+    signIn: 'Work email',
+  },
+  messenger: {
+    name: 'Messenger',
+    kind: 'chat',
+    url: 'https://www.facebook.com/messages/',
+    hosts: ['facebook.com'],
+    paths: /^\/(messages|login|checkpoint|two_step_verification|two_factor|recover|cookie)\b/,
+    signIn: 'Facebook account',
+  },
+  instagram: {
+    name: 'Instagram',
+    kind: 'chat',
+    url: 'https://www.instagram.com/direct/inbox/',
+    hosts: ['instagram.com'],
+    paths: /^\/(direct|accounts|challenge|auth_platform|consent)\b/,
+    signIn: 'Instagram or Facebook account',
+  },
+  teams: {
+    name: 'Microsoft Teams',
+    kind: 'chat',
+    url: 'https://teams.microsoft.com/v2/',
+    hosts: ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'],
+    signIn: 'Microsoft account',
+  },
+  googlechat: {
+    name: 'Google Chat',
+    kind: 'chat',
+    url: 'https://accounts.google.com/ServiceLogin?continue=https://chat.google.com/',
+    hosts: ['chat.google.com', 'mail.google.com'],
+    signIn: 'Google account',
+  },
+  googlemessages: {
+    name: 'Google Messages',
+    kind: 'chat',
+    url: 'https://messages.google.com/web/',
+    hosts: ['messages.google.com'],
+    signIn: 'Google account on your phone',
+  },
+  linkedin: {
+    name: 'LinkedIn',
+    kind: 'chat',
+    url: 'https://www.linkedin.com/messaging/',
+    hosts: ['linkedin.com'],
+    paths: /^\/(messaging|login|uas|checkpoint|authwall)\b/,
+    signIn: 'LinkedIn account',
+  },
+  x: {
+    name: 'X',
+    kind: 'chat',
+    url: 'https://x.com/messages',
+    hosts: ['x.com'],
+    paths: /^\/(messages|i|login|account|home)\b/,
+    signIn: 'X account',
+  },
+  zalo: {
+    name: 'Zalo',
+    kind: 'chat',
+    url: 'https://chat.zalo.me/',
+    hosts: ['chat.zalo.me'],
+    signIn: 'QR code or phone number',
+  },
+  element: {
+    name: 'Element',
+    kind: 'chat',
+    url: 'https://app.element.io/',
+    hosts: ['app.element.io'],
+    signIn: 'Matrix account',
+  },
+  gmail: {
+    name: 'Gmail',
+    kind: 'mail',
+    url: 'https://mail.google.com/mail/',
+    hosts: ['mail.google.com'],
+    signIn: 'Google account',
+    alerts: 'In Gmail, open Settings, then See all settings, and turn on New mail notifications under Desktop notifications.',
+  },
+  outlook: {
+    name: 'Outlook.com',
+    kind: 'mail',
+    url: 'https://login.live.com/login.srf?wa=wsignin1.0&wreply=https://outlook.live.com/mail/',
+    hosts: MICROSOFT_MAIL,
+    signIn: 'Outlook.com, Hotmail or Live',
+    alerts: OUTLOOK_ALERTS,
+  },
+  outlookwork: {
+    name: 'Outlook for work',
+    kind: 'mail',
+    url: 'https://outlook.office.com/mail/',
+    hosts: MICROSOFT_MAIL,
+    signIn: 'Work or school account',
+    alerts: OUTLOOK_ALERTS,
+  },
+  yahoo: {
+    name: 'Yahoo Mail',
+    kind: 'mail',
+    url: 'https://mail.yahoo.com/',
+    hosts: ['mail.yahoo.com'],
+    signIn: 'Yahoo account',
+  },
+  proton: {
+    name: 'Proton Mail',
+    kind: 'mail',
+    url: 'https://mail.proton.me/',
+    hosts: ['mail.proton.me'],
+    signIn: 'Proton account',
+  },
+  icloud: {
+    name: 'iCloud Mail',
+    kind: 'mail',
+    url: 'https://www.icloud.com/mail/',
+    hosts: ['icloud.com'],
+    signIn: 'Apple Account',
+  },
+};
+
+/** Address of a site the user adds themselves, tidied up, or null when it cannot be used. */
+export function websiteUrl(input: string): string | null {
+  const text = input.trim();
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) && !/^[^/]+:\d/.test(text) ? text : `https://${text}`);
+    if (u.protocol !== 'https:' || u.username || u.password || !/^[^.]+(\.[^.]+)+$/.test(u.hostname)) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
+/** The web app behind an account: one from the list, or the user's own website. */
+export function webAppOf(account: { platform: Platform; webUrl?: string | null }): WebAppInfo | undefined {
+  if (account.platform !== 'website') return WEB_APPS[account.platform];
+  const url = websiteUrl(account.webUrl ?? '');
+  if (!url) return undefined;
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  return { name: host, kind: 'chat', url, hosts: [host], signIn: '' };
+}
+
+export function hostMatches(host: string, hosts: string[]): boolean {
+  const h = host.toLowerCase();
+  return hosts.some((x) => h === x || h.endsWith(`.${x}`));
+}
+
+// ---------------------------------------------------------------------------
+// Bridge between the workspace UI and the desktop shell (window.aochatDesktop)
+// ---------------------------------------------------------------------------
+
+export type WebViewStatus = 'loading' | 'ready' | 'error';
+
+/** Live state of one browser-based account. */
+export interface WebViewState {
+  accountId: string;
+  status: WebViewStatus;
+  error: string | null;
+  /** The page is still fetching things, even if part of it already shows. */
+  busy: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** Unread count reported by the web app, or null when it has not reported one. */
+  unread: number | null;
+  /** The web app signals activity without giving a number. */
+  attention: boolean;
+}
+
+export interface WebNotification {
+  accountId: string;
+  /** Identifies the notification inside the web app, so a click can be passed on. */
+  notificationId: string;
+  title: string;
+  body: string;
+}
+
+export interface WebAccountRef {
+  id: string;
+  platform: Platform;
+  name: string;
+  /** Address of a site the user added themselves. */
+  webUrl?: string | null;
+}
+
+export interface ViewBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type WebCommand = 'back' | 'forward' | 'reload' | 'home';
+
+export interface DesktopSettings {
+  /** Keep running in the tray when the window is closed, so messages still arrive. */
+  closeToTray: boolean;
+  openAtLogin: boolean;
+}
+
+export interface DesktopNotification {
+  title: string;
+  body: string;
+  chatId?: string;
+  /** The account it is about. Not shown while that account is open in front of the user. */
+  accountId?: string;
+}
+
+/** Actions from the app menu, tray or a notification that the workspace UI carries out. */
+export type DesktopAction =
+  | { type: 'open-chat'; chatId: string }
+  | { type: 'open-account'; accountId: string }
+  | { type: 'palette' }
+  | { type: 'all-chats' }
+  | { type: 'account'; index: number }
+  | { type: 'add-account' }
+  | { type: 'settings' };
+
+export interface DesktopEvents {
+  'web-state': WebViewState;
+  'web-notification': WebNotification;
+  action: DesktopAction;
+}
+
+export interface DesktopBridge {
+  version: string;
+  platform: string;
+  web: {
+    /** Run exactly these accounts: start missing ones, stop the rest. Returns their current state. */
+    sync(accounts: WebAccountRef[]): Promise<WebViewState[]>;
+    show(accountId: string, bounds: ViewBounds): void;
+    hide(): void;
+    /** Image of the account's page, shown in its place while a dialog is open. */
+    snapshot(accountId: string): Promise<string | null>;
+    command(accountId: string, command: WebCommand): void;
+    /** Erase the account's sign-in and all its browser data from this computer. */
+    forget(accountId: string): Promise<void>;
+    openNotification(accountId: string, notificationId: string): void;
+    /** Silence sounds from accounts that are not on screen. */
+    setQuiet(quiet: boolean): void;
+  };
+  notify(notification: DesktopNotification): void;
+  /** Show a sample notification and report what the operating system did with it. */
+  testNotification(): Promise<{ shown: boolean; error: string | null }>;
+  setBadge(badge: { count: number; attention: boolean; icon: string | null }): void;
+  setTheme(theme: ThemePreference): void;
+  getSettings(): Promise<DesktopSettings>;
+  setSettings(patch: Partial<DesktopSettings>): Promise<DesktopSettings>;
+  on<K extends keyof DesktopEvents>(event: K, listener: (payload: DesktopEvents[K]) => void): () => void;
+}

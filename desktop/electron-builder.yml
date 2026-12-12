@@ -1,0 +1,55 @@
+appId: app.aochat.desktop
+productName: AOChat
+copyright: AOChat contributors
+# Names the install folder; the npm name would give "@aochatdesktop".
+extraMetadata:
+  name: aochat
+
+directories:
+  output: release
+  buildResources: assets
+
+# Everything is bundled by scripts/build.mjs, so the package holds only the shell.
+files:
+  - package.json
+  - dist/*.cjs
+  - '!**/node_modules/**'
+
+# The AOChat server, the web client and the icons are read from disk at run time.
+extraResources:
+  - from: dist/server
+    to: server
+    filter: ['index.mjs']
+  - from: dist/server/node_modules
+    to: server/node_modules
+  - from: dist/web
+    to: web
+  - from: dist/assets
+    to: assets
+
+# Reuse the Electron that npm already installed instead of downloading it again.
+electronDist: ../node_modules/electron/dist
+npmRebuild: false
+
+# Close the ways of starting the app as a plain Node process or with changed
+# code, and encrypt the cookies that keep people signed in to their chat apps.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
+
+win:
+  icon: assets/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  artifactName: AOChat-Setup-${version}.${ext}
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  shortcutName: AOChat

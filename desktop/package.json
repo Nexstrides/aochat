@@ -1,0 +1,27 @@
+{
+  "name": "@aochat/desktop",
+  "productName": "AOChat",
+  "version": "0.2.0",
+  "description": "All your chat apps in one desktop workspace.",
+  "author": "AOChat",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "electron .",
+    "dev": "cross-env AOCHAT_DEV_URL=http://127.0.0.1:5173 electron .",
+    "dist": "npm run build && electron-builder --publish never",
+    "dist:dir": "npm run build && electron-builder --dir --publish never",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@aochat/shared": "0.1.0",
+    "better-sqlite3": "^13.2.0",
+    "cross-env": "^7.0.3",
+    "electron": "44.11.6",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.28.2"
+  }
+}
