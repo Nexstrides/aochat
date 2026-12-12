@@ -11,8 +11,8 @@
     "build": "node scripts/build.mjs",
     "start": "electron .",
     "dev": "cross-env AOCHAT_DEV_URL=http://127.0.0.1:5173 electron .",
-    "dist": "npm run build && electron-builder --publish never",
-    "dist:dir": "npm run build && electron-builder --dir --publish never",
+    "dist": "npm run build && install-electron && electron-builder --publish never",
+    "dist:dir": "npm run build && install-electron && electron-builder --dir --publish never",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p ."
   },

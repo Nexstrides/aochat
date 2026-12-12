@@ -1,0 +1,74 @@
+# Builds the Windows installer and publishes it as a GitHub release.
+# Runs on every push, but only builds when desktop/package.json has a version that is not released yet.
+name: Release desktop app
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      new: ${{ steps.check.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version desktop/package.json)"
+          # Ask for the list, so a network problem stops here instead of looking like a new version.
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "$tag" <<<"$tags"; then new=false; else new=true; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "$tag, new: $new" >> "$GITHUB_STEP_SUMMARY"
+
+  installer:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      # The same as "npm run setup", but with exactly the versions in package-lock.json.
+      - run: npm ci --ignore-scripts
+      - run: npm rebuild better-sqlite3@12
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run desktop:dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          mkdir out
+          # A fixed name, so the website can always link to the newest installer.
+          cp "desktop/release/AOChat-Setup-${TAG#v}.exe" out/AOChat-Setup.exe
+          (cd out && sha256sum AOChat-Setup.exe | tr -d '*' > AOChat-Setup.exe.sha256)
+          {
+            echo "Download **AOChat-Setup.exe** below and open it. It updates an older version and keeps your accounts."
+            echo
+            echo "For Windows 10 or later, 64-bit. The installer is not code-signed, so Windows may show a warning."
+            echo
+            echo "SHA-256: \`$(cut -d' ' -f1 out/AOChat-Setup.exe.sha256)\`"
+          } > notes.md
+          gh release create "$TAG" out/AOChat-Setup.exe out/AOChat-Setup.exe.sha256 --target "$GITHUB_SHA" --title "AOChat ${TAG#v}" --notes-file notes.md --latest

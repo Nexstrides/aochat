@@ -10,6 +10,7 @@
     "desktop"
   ],
   "scripts": {
+    "setup": "npm install --ignore-scripts && npm rebuild better-sqlite3@12",
     "dev": "concurrently -k -n server,web -c blue,magenta \"npm run dev -w server\" \"npm run dev -w web\"",
     "dev:demo": "concurrently -k -n server,web -c blue,magenta \"npm run dev:demo -w server\" \"npm run dev -w web\"",
     "dev:desktop": "npm run build -w desktop && concurrently -k -n server,web,desktop -c blue,magenta,green \"npm run dev -w server\" \"npm run dev -w web\" \"npm run dev -w desktop\"",

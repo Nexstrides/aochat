@@ -25,7 +25,7 @@ AOChat comes in two forms that share the same code:
 Requirements to build it: Node.js 22.12 or newer.
 
 ```bash
-npm install
+npm run setup          # install the dependencies
 npm run desktop        # build and start
 npm run desktop:dist   # build the Windows installer in desktop/release
 ```
@@ -62,12 +62,29 @@ Right-click an account in the sidebar to rename it, change its icon, turn it off
 
 `%APPDATA%\AOChat` for the installed app and `%APPDATA%\AOChat Dev` for `npm run desktop`. Set `AOCHAT_USER_DATA` to use another folder. Uninstalling keeps this folder; delete it to erase everything.
 
+### Releasing a new version
+
+Raise `version` in `desktop/package.json` and push to `master`. GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the installer and publishes it as a [release](https://github.com/nexstrides/nexstrides-aochat/releases). Pushes that keep the same version do not build an installer. People update by running the new installer; the app does not update itself.
+
+## Website
+
+[`site/`](site) is the download page at <https://aochat.nexstrides.org>. It is plain HTML, CSS and JavaScript with no build step. Its download buttons always lead to the newest release. When you add an app to `WEB_APPS`, add it to the list in `site/index.html` too.
+
+To set it up on an Ubuntu server, point an A record for the subdomain at the server, then run:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/nexstrides/nexstrides-aochat/master/deploy/setup-site.sh
+sudo bash setup-site.sh
+```
+
+After that the server checks the repository every two minutes and shows whatever is in `site/` on `master`. The repository has to stay public for this and for the download links. `systemctl list-timers aochat-site.timer` shows the last check, and `journalctl -u aochat-site` shows any errors.
+
 ## Web app
 
 Requirements: Node.js 22.12 or newer.
 
 ```bash
-npm install
+npm run setup
 npm run dev
 ```
 
@@ -186,6 +203,8 @@ npm run typecheck    # all packages
 npm run build        # production build of web and server
 ```
 
+`npm run setup` installs the dependencies without their install scripts and then runs the one that is needed. A plain `npm install` in a fresh copy tries to compile the desktop app's SQLite package, which ships ready-made, and fails without Visual Studio.
+
 `.npmrc` sets `legacy-peer-deps`, which works around an npm 10 resolver bug with Vitest's optional peer dependencies.
 
 ### Project layout
@@ -199,6 +218,8 @@ server/   Express API, Socket.IO, SQLite storage, platform connectors
   src/db/           migrations and data access
 web/      React client (Vite, Tailwind CSS, Zustand)
 desktop/  Electron shell: windows, tray, one isolated browser view per web account
+site/     Download page at aochat.nexstrides.org
+deploy/   Sets up the server for the download page
 docs/     Slack app manifest
 ```
 
