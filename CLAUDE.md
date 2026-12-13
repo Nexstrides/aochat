@@ -24,8 +24,8 @@ AOChat brings chat and mail accounts into one window.
 
 ## Releases and deploys: read before pushing
 
-- Every push to `master` runs the **Publish** workflow, which republishes the website on the server.
-- To release, add the version's section to `CHANGELOG.md`, raise `version` in `desktop/package.json`, and merge to `master`. Publish then builds the installer and creates the GitHub release. The website's versions page and the release notes are built from `CHANGELOG.md`.
+- Every merge to `main` changes the live website. The **Publish** workflow republishes it once the `DEPLOY_KEY` secret exists; until then, a timer on the server pulls `site/` from `main` every two minutes.
+- To release, add the version's section to `CHANGELOG.md`, raise `version` in `desktop/package.json`, and merge to `main`. Publish then builds the installer and creates the GitHub release. The website's versions page and the release notes are built from `CHANGELOG.md`.
 - Changes under `deploy/` are tested on a throwaway server by the **Check server scripts** workflow.
 - The installer is not code-signed, and the app does not update itself.
 
@@ -34,4 +34,5 @@ AOChat brings chat and mail accounts into one window.
 - When you add a web app, follow the README: `WEB_APPS` in `shared/src/desktop.ts`, `WebOnlyPlatform` in `shared/src/index.ts`, an icon in `web/src/components/PlatformIcon.tsx`, and the lists in `site/index.html` and `site/contact/index.html`.
 - Users sign in on each chat app's own page. Never add code that captures, stores or sends their passwords or codes.
 - Never commit secrets. `.env` (see `.env.example`) stays local; server secrets stay on the server.
-- The default branch is `master`. Work on a branch, use Conventional Commit messages, and open a pull request. See the [contributing guide](https://github.com/Nexstrides/.github/blob/main/CONTRIBUTING.md).
+- `main` is protected. Work on a branch and open a pull request; it needs the **PR title**, **Typecheck**, **Tests (Linux)** and **Tests (Windows)** checks to pass. Use Conventional Commit messages: the pull request title becomes the commit message. See the [contributing guide](https://github.com/Nexstrides/.github/blob/main/CONTRIBUTING.md).
+- The checks don't build or start the desktop app. Test the app by hand before merging changes that can break it at runtime, such as a major Electron update from Dependabot.
