@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@slack/socket-mode": "^3.2.0",
-    "@slack/web-api": "^8.5.0",
-    "@whiskeysockets/baileys": "^7.0.0-rc14",
+    "@slack/web-api": "^8.7.0",
+    "@whiskeysockets/baileys": "^7.2.0",
     "better-sqlite3": "^12.11.1",
     "big-integer": "^1.6.52",
     "discord.js": "^14.28.1",
