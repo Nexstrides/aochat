@@ -1,11 +1,11 @@
-# Runs on every push to master:
+# Runs on every push to main:
 #  - builds the Windows installer, when desktop/package.json has a version that is not released yet
 #  - sends the website and the installers to the server
 name: Publish
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

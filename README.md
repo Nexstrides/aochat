@@ -93,7 +93,7 @@ Nothing in the folder is sent to us. Anyone who can read it can use the sign-ins
 
 1. Add a section for the version to [`CHANGELOG.md`](CHANGELOG.md).
 2. Raise `version` in `desktop/package.json`.
-3. Push to `master`.
+3. Merge the change into `main` through a pull request.
 
 GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the installer, publishes it as a GitHub release and puts it on the website. Pushes that keep the same version only update the website. People update by running the new installer; the app does not update itself.
 
@@ -112,7 +112,7 @@ The website and the installers are on our own server, so the repository can be p
    ```
 
 3. Save the key it prints as the Actions secret `DEPLOY_KEY` in the repository's settings. The key can only send files into the website's folder.
-4. Run the **Publish** workflow from the Actions tab, or push to `master`.
+4. Run the **Publish** workflow from the Actions tab, or merge a change into `main`.
 
 Run the script again to change the mailbox password or after changing the files in `deploy/`. On the server, `journalctl -u aochat-contact` shows whether messages were sent. [`server-check.yml`](.github/workflows/server-check.yml) tries the scripts on a throwaway Ubuntu server whenever they change.
 
