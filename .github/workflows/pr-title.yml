@@ -1,0 +1,30 @@
+# Pull requests are squash-merged, so the title becomes the commit message on main.
+# Separate from CI, so that editing a title or description does not rerun the tests.
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    name: PR title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the title follows Conventional Commits
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|refactor|perf|test|build|ci|chore|revert|style)(\([a-z0-9._/-]+\))?!?: [^ ].*$'
+          if [[ "$TITLE" =~ $pattern ]]; then
+            echo "OK: $TITLE"
+          else
+            echo "::error title=PR title::\"$TITLE\" doesn't follow Conventional Commits, for example \"fix: keep the window size after a restart\". See https://github.com/Nexstrides/.github/blob/main/CONTRIBUTING.md"
+            exit 1
+          fi
