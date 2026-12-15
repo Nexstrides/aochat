@@ -39,7 +39,9 @@ describe('SOCKS5 proxies with a password', () => {
       net.createServer((s) => {
         let step = 0;
         s.on('error', () => undefined);
-        s.on('data', (d) => {
+        s.on('data', (chunk) => {
+          // Newer Node types allow a string here. This server never sets an encoding, so it gets bytes.
+          const d = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
           if (step === 0) s.write(Buffer.from([5, 2]));
           else if (step === 1) {
             const ok = d.subarray(2, 2 + d[1]!).toString() === 'ana' && d.subarray(3 + d[1]!).toString() === 'secret';
