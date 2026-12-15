@@ -99,7 +99,7 @@ GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, 
 
 ## Website
 
-[`site/`](site) is <https://aochat.nexstrides.org>: the download page, all versions, and a contact form that emails `it@nexstrides.org`. The pages are plain HTML, CSS and JavaScript. [`deploy/build-site.mjs`](deploy/build-site.mjs) fills in the versions and download links when the site is published. When you add an app to `WEB_APPS`, add it to the lists in `site/index.html` and `site/contact/index.html` too.
+[`site/`](site) is <https://aochat.nexstrides.org>: the download page, all versions, and a contact form that emails `it@nexstrides.org`. The pages are plain HTML, CSS and JavaScript. [`deploy/build-site.mjs`](deploy/build-site.mjs) fills in the versions and download links when the site is published, from the list [`deploy/list-releases.sh`](deploy/list-releases.sh) makes of the GitHub releases. Until the Publish workflow serves the site, the server shows `site/` as it is in git: after each release, run `npm run site:versions` to write the versions, with their checksums, into `site/versions/index.html`, and commit it. When you add an app to `WEB_APPS`, add it to the lists in `site/index.html` and `site/contact/index.html` too.
 
 The website and the installers are on our own server, so the repository can be private. To set up the server (Ubuntu 22.04 or later):
 
