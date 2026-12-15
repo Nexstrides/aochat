@@ -19,13 +19,14 @@
     "desktop": "npm run build -w web && npm run build -w desktop && npm run start -w desktop",
     "desktop:dist": "npm run build -w web && npm run dist -w desktop",
     "test": "npm test -w server && npm test -w desktop",
-    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w web && npm run typecheck -w desktop"
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w web && npm run typecheck -w desktop",
+    "site:versions": "bash deploy/list-releases.sh | node deploy/build-site.mjs --versions-page -"
   },
   "engines": {
     "node": ">=22.12"
   },
   "devDependencies": {
-    "concurrently": "^9.2.5",
+    "concurrently": "^10.1.0",
     "typescript": "^5.9.3"
   }
 }
