@@ -25,7 +25,8 @@ AOChat brings chat and mail accounts into one window.
 ## Releases and deploys: read before pushing
 
 - Every merge to `main` changes the live website. The **Publish** workflow republishes it once the `DEPLOY_KEY` secret exists; until then, a timer on the server pulls `site/` from `main` every two minutes.
-- To release, add the version's section to `CHANGELOG.md`, raise `version` in `desktop/package.json`, and merge to `main`. Publish then builds the installer and creates the GitHub release. The website's versions page and the release notes are built from `CHANGELOG.md`.
+- To release, add the version's section to `CHANGELOG.md`, raise `version` in `desktop/package.json`, and merge to `main`. Publish then builds the installer and creates the GitHub release, with an `AOChat-Setup.exe.sha256` file. The website's versions page and the release notes are built from `CHANGELOG.md`.
+- Until Publish serves the website, the server shows `site/` as it is in git, so the versions page lists only what is committed. After each release, run `npm run site:versions` (needs `gh` and `jq`) and open a pull request with the updated `site/versions/index.html`.
 - Changes under `deploy/` are tested on a throwaway server by the **Check server scripts** workflow.
 - The installer is not code-signed, and the app does not update itself.
 

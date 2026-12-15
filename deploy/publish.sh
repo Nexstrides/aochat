@@ -22,13 +22,7 @@ export RSYNC_RSH="ssh -p $port -i $work/key -o IdentitiesOnly=yes -o BatchMode=y
 to=aochat-site@$server
 url=${SITE_URL:-https://$server}
 
-gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -s '
-  [add[] | select((.draft or .prerelease) | not)
-    | (.tag_name | ltrimstr("v")) as $version
-    | (.assets | map(select(.name | endswith(".exe"))) | first) as $asset
-    | select($asset)
-    | { version: $version, date: .published_at, file: "AOChat-Setup-\($version).exe", asset: $asset.name, size: $asset.size, sha256: ($asset.digest | ltrimstr("sha256:")) }]
-' > "$work/releases.json"
+bash deploy/list-releases.sh "$GITHUB_REPOSITORY" > "$work/releases.json"
 
 # Installers first, so the pages never offer one that is not there yet.
 size_on_server() {
