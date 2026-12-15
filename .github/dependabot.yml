@@ -26,3 +26,6 @@ updates:
       # The server stays on better-sqlite3 12 on purpose: 13 crashed on Node 22.12.
       - dependency-name: better-sqlite3
         update-types: ["version-update:semver-major"]
+      # Types stay on Node 22, the version the app runs on and CI tests with.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
