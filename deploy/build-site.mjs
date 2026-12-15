@@ -4,17 +4,27 @@
  *
  *   node deploy/build-site.mjs <releases.json> <output folder>
  *
- * releases.json: [{ "version", "date", "file", "size", "sha256" }]. The files
- * themselves are served from /downloads/.
+ * releases.json: [{ "version", "date", "file", "size", "sha256" }], as
+ * deploy/list-releases.sh prints it. The files themselves are served from /downloads/.
+ *
+ *   node deploy/build-site.mjs --versions-page <releases.json or - for stdin>
+ *
+ * Writes the versions into site/versions/index.html itself, for as long as the server
+ * shows site/ as it is in git (`npm run site:versions`). There the newest version
+ * downloads from nexstrides.org and older ones from their GitHub release ("url" in
+ * releases.json). A full build replaces all of it with links to /downloads/.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const [listFile, out] = process.argv.slice(2);
-if (!listFile || !out) {
+const args = process.argv.slice(2);
+const inPlace = args[0] === '--versions-page';
+const [listFile, out] = inPlace ? args.slice(1) : args;
+if (!listFile || (inPlace ? out : !out)) {
   console.error('Usage: node deploy/build-site.mjs <releases.json> <output folder>');
+  console.error('       node deploy/build-site.mjs --versions-page <releases.json or ->');
   process.exit(1);
 }
 
@@ -23,7 +33,7 @@ const newestFirst = (a, b) => {
   const [x, y] = [numbers(a.version), numbers(b.version)];
   return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
 };
-const releases = JSON.parse(fs.readFileSync(listFile, 'utf8')).sort(newestFirst);
+const releases = JSON.parse(fs.readFileSync(listFile === '-' ? 0 : listFile, 'utf8')).sort(newestFirst);
 for (const r of releases) {
   if (!/^\d+\.\d+\.\d+$/.test(r.version) || !/^[\w.-]+\.exe$/.test(r.file) || !/^[0-9a-f]{64}$/.test(r.sha256) || !(r.size > 0)) {
     throw new Error(`Unexpected release: ${JSON.stringify(r)}`);
@@ -42,7 +52,18 @@ function changes(version) {
   return [...section.matchAll(/^- (.+(?:\n {2,}.+)*)/gm)].map((m) => m[1].replace(/\s+/g, ' '));
 }
 
+/** The newest installer, wherever site/ links to it while it is served as it is in git. */
+const NEWEST_DOWNLOAD = 'https://nexstrides.org/downloads/AOChat-Setup.exe';
+
 const [latest] = releases;
+const link = (r) => {
+  if (!inPlace) return `/downloads/${r.file}`;
+  if (r === latest) return NEWEST_DOWNLOAD;
+  if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\/v[\d.]+\/[\w.-]+\.exe$/.test(r.url ?? '')) {
+    throw new Error(`No download address for ${r.version}`);
+  }
+  return r.url;
+};
 const card = (r) => {
   const list = changes(r.version);
   return `
@@ -51,7 +72,7 @@ const card = (r) => {
             <p class="version__meta">${day(r)} · Windows 10 or later, 64-bit · ${megabytes(r)}</p>${
               list.length ? `\n            <ul>${list.map((c) => `\n              <li>${escape(c)}</li>`).join('')}\n            </ul>` : ''
             }
-            <a href="/downloads/${r.file}" class="btn ${r === latest ? 'btn--primary' : 'btn--ghost'}">Download ${r.version}</a>
+            <a href="${link(r)}" class="btn ${r === latest ? 'btn--primary' : 'btn--ghost'}">Download ${r.version}</a>
             <details>
               <summary>SHA-256 checksum</summary>
               <code>${r.sha256}</code>
@@ -62,6 +83,17 @@ const card = (r) => {
 /** Replace what is between <!-- name --> and <!-- /name -->, if the page has it. */
 function fill(html, name, content) {
   return html.replace(new RegExp(`[ \\t]*<!-- ${name}[: ][^>]*-->[\\s\\S]*?<!-- /${name} -->`), () => content);
+}
+
+if (inPlace) {
+  // Keep the markers, so the next run, and a full build, find the place again.
+  const page = path.join(root, 'site', 'versions', 'index.html');
+  const html = fs.readFileSync(page, 'utf8').replace(/\r\n/g, '\n');
+  const section = /([ \t]*<!-- versions[: ][^>]*-->)[\s\S]*?([ \t]*<!-- \/versions -->)/;
+  if (!section.test(html)) throw new Error(`${page} has no <!-- versions --> section`);
+  fs.writeFileSync(page, html.replace(section, (_, start, end) => `${start}${releases.map(card).join('\n')}\n${end}`));
+  console.log(`Versions page lists ${releases.map((r) => r.version).join(', ')}`);
+  process.exit(0);
 }
 
 fs.rmSync(out, { recursive: true, force: true });
