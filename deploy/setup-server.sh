@@ -3,18 +3,24 @@
 # the contact form. GitHub sends the pages and installers here (publish.sh).
 # Needs contact.py next to it. Run as root. Safe to run again.
 #
+# The key GitHub sends with is never shown: it goes into a file only root can read,
+# and the script prints the one command that saves it as the DEPLOY_KEY secret.
+#
 #   NEW_KEY=1  make a new key for GitHub and stop accepting the old one
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-aochat.nexstrides.org}"
 MAILBOX="${MAILBOX:-it@nexstrides.org}"
 SMTP_HOST="${SMTP_HOST:-mail.privateemail.com}"
+REPO="${REPO:-Nexstrides/aochat}"
 
 WEB=/var/www/aochat-web          # pages/ and downloads/, the only place GitHub can write to
 OWNER=aochat-site
 OWNER_HOME=/var/lib/aochat-site  # belongs to root, so the key's limits cannot be changed with the key
 CONTACT_PORT=4710
 PASSWORD=/etc/aochat/contact-password
+KEY_FILE=/etc/aochat/DEPLOY_KEY  # the secret for GitHub, until it is saved there
+OLD_UNITS=/etc/systemd/system/aochat-site
 CONF=/etc/nginx/sites-available/aochat-site
 LINK=/etc/nginx/sites-enabled/aochat-site
 CERT=/etc/letsencrypt/live/$DOMAIN
@@ -47,12 +53,15 @@ command -v rrsync >/dev/null || { echo "This needs rrsync, which comes with rsyn
 
 say "Preparing the folders"
 # The first version fetched the repository every two minutes. GitHub sends the site now.
-if [ -f /etc/systemd/system/aochat-site.timer ]; then
-  systemctl disable --now aochat-site.timer || true
-  systemctl stop aochat-site.service || true
-  rm -f /etc/systemd/system/aochat-site.timer /etc/systemd/system/aochat-site.service
+# The .service.d folder held the settings that let it fetch a private repository.
+if [ -e "$OLD_UNITS.timer" ] || [ -e "$OLD_UNITS.service" ] || [ -e "$OLD_UNITS.service.d" ]; then
+  systemctl disable --now aochat-site.timer 2>/dev/null || true
+  systemctl stop aochat-site.service 2>/dev/null || true
+  rm -rf "$OLD_UNITS.timer" "$OLD_UNITS.service" "$OLD_UNITS.service.d"
   systemctl daemon-reload
+  systemctl reset-failed aochat-site.timer aochat-site.service 2>/dev/null || true
 fi
+install -d -m 700 /etc/aochat
 # rrsync needs a shell to start from; the key allows nothing else, and there is no password.
 if id -u "$OWNER" >/dev/null 2>&1; then
   usermod --home "$OWNER_HOME" --shell /bin/sh "$OWNER"
@@ -74,27 +83,34 @@ fi
 
 say "Access for GitHub"
 keys=$OWNER_HOME/.ssh/authorized_keys
-private_key=
+sshd_settings=$(sshd -T 2>/dev/null || true)
+ssh_port=$(awk '$1 == "port" { print $2; exit }' <<<"$sshd_settings")
 if [ ! -s "$keys" ] || [ "${NEW_KEY:-}" = 1 ]; then
   temp=$(mktemp -d)
   trap 'rm -rf "${temp:?}"' EXIT
   ssh-keygen -q -t ed25519 -N '' -C 'GitHub publishes the AOChat website' -f "$temp/key"
+  # What GitHub needs, as publish.sh reads it: where to connect, this server's own key, our key.
+  # Only root can read it, and it is never printed. Saved before the key is allowed in,
+  # so a run that stops halfway cannot leave a key that works but is lost.
+  install -m 600 /dev/null "$KEY_FILE"
+  {
+    echo "server $DOMAIN ${ssh_port:-22}"
+    cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub
+    cat "$temp/key"
+  } > "$KEY_FILE"
   # This key can only send files into $WEB: no shell, no reading, no tunnels.
   printf 'restrict,command="%s -wo %s" %s\n' "$(command -v rrsync)" "$WEB" "$(cat "$temp/key.pub")" > "$keys"
   chmod 644 "$keys"
-  private_key=$(cat "$temp/key")
+  echo "Made a new key for GitHub."
 else
   echo "Already set up. To replace the key, run this again with NEW_KEY=1."
 fi
-sshd_settings=$(sshd -T 2>/dev/null || true)
-ssh_port=$(awk '$1 == "port" { print $2; exit }' <<<"$sshd_settings")
 if grep -qiE '^(allowusers|allowgroups) ' <<<"$sshd_settings"; then
   echo "Note: your SSH settings only let some users in. Add $OWNER to AllowUsers or AllowGroups in /etc/ssh/sshd_config."
 fi
 
 say "Contact form"
 install -D -m 755 "$here/contact.py" /usr/local/lib/aochat/contact.py
-install -d -m 700 /etc/aochat
 [ -f "$PASSWORD" ] || install -m 600 /dev/null "$PASSWORD"
 if [ -t 0 ]; then
   if [ -s "$PASSWORD" ]; then hint="press Enter to keep the saved one"; else hint="press Enter to do this later"; fi
@@ -234,17 +250,16 @@ say "Finished"
 echo "$DOMAIN is served from $WEB. $https"
 echo "$mail_result"
 [ ! -d "$OLD/.git" ] || echo "The old copy of the website in $OLD is not used any more. You can delete it."
-if [ -n "$private_key" ]; then
-  cat <<KEY
+if [ -f "$KEY_FILE" ]; then
+  cat <<NEXT
 
-One step is left: give GitHub the key. It is shown only this once.
-On GitHub, open the repository's Settings, then Secrets and variables, then Actions,
-choose New repository secret, name it DEPLOY_KEY, and paste everything between the lines:
+One step is left: GitHub needs the key in $KEY_FILE, which only root can read.
+Run this as yourself, not as root, where gh is signed in to an account that can change
+the settings of $REPO. It saves the key as the Actions secret DEPLOY_KEY without
+showing it, then deletes the file:
 
-------------------------------------------------------------
-server $DOMAIN ${ssh_port:-22}
-$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)
-$private_key
-------------------------------------------------------------
-KEY
+  sudo cat $KEY_FILE | gh secret set DEPLOY_KEY -R $REPO && sudo rm $KEY_FILE
+
+Then run the Publish workflow:  gh workflow run release.yml -R $REPO
+NEXT
 fi

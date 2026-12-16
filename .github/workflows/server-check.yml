@@ -34,6 +34,10 @@ jobs:
           printf '[Service]\nType=oneshot\nExecStart=/bin/true\n' | sudo tee /etc/systemd/system/aochat-site.service
           printf '[Timer]\nOnUnitInactiveSec=2min\n[Install]\nWantedBy=timers.target\n' | sudo tee /etc/systemd/system/aochat-site.timer
           sudo systemctl enable --now aochat-site.timer
+          # The settings that let it fetch a private repository.
+          sudo mkdir -p /etc/systemd/system/aochat-site.service.d
+          printf '[Service]\nEnvironment=GIT_TERMINAL_PROMPT=0\n' | sudo tee /etc/systemd/system/aochat-site.service.d/github-token.conf
+          sudo systemctl daemon-reload
           # Another website on the same server has to keep working.
           echo 'server { listen 80; server_name other.test; return 200 "other site"; }' | sudo tee /etc/nginx/sites-enabled/other
       - name: Set up, twice
@@ -42,13 +46,25 @@ jobs:
           setup() { sudo env DOMAIN="$DOMAIN" SKIP_HTTPS=1 bash deploy/setup-server.sh < /dev/null; }
           setup | tee first.txt
           grep -qxF 'the old page' <(curl -fsS "$SITE_URL/")
+          # The key is never shown, only kept for root until it is saved on GitHub.
+          if grep -q 'PRIVATE KEY' first.txt; then echo "The key was shown"; exit 1; fi
+          [ "$(sudo stat -c '%U %a' /etc/aochat/DEPLOY_KEY)" = 'root 600' ]
+          next='sudo cat /etc/aochat/DEPLOY_KEY | gh secret set DEPLOY_KEY -R Nexstrides/aochat && sudo rm /etc/aochat/DEPLOY_KEY'
+          grep -qxF "  $next" first.txt
+          keys() { sudo sha256sum /var/lib/aochat-site/.ssh/authorized_keys /etc/aochat/DEPLOY_KEY; }
+          before=$(keys)
           setup > second.txt
-          if grep -q 'PRIVATE KEY' second.txt; then echo "The second run made another key"; exit 1; fi
+          [ "$(keys)" = "$before" ] || { echo "The second run made another key"; exit 1; }
+          if grep -q 'PRIVATE KEY' second.txt; then echo "The key was shown"; exit 1; fi
+          grep -qxF "  $next" second.txt
           if systemctl list-timers --all | grep aochat-site; then echo "The old timer is still there"; exit 1; fi
+          if systemctl cat aochat-site.service; then echo "The old service is still there"; exit 1; fi
+          if [ -e /etc/systemd/system/aochat-site.service.d ]; then echo "The old timer's settings are still there"; exit 1; fi
           [ "$(curl -fsS -H 'Host: other.test' http://127.0.0.1/)" = 'other site' ]
       - name: Publish, twice
         run: |
-          DEPLOY_KEY=$(sed -n '/^---*$/,$p' first.txt)
+          # What "gh secret set" saves: the file without its last line break.
+          DEPLOY_KEY=$(sudo cat /etc/aochat/DEPLOY_KEY)
           export DEPLOY_KEY
           bash deploy/publish.sh
           bash deploy/publish.sh | tee again.txt
@@ -56,13 +72,20 @@ jobs:
           for page in / /versions/ /contact/ /styles.css /assets/apps.svg; do curl -fsS -o /dev/null -w "%{http_code} $page\n" "$SITE_URL$page"; done
       - name: The key can do nothing else
         run: |
-          sed -n '/^-----BEGIN/,/^-----END/p' first.txt > key && chmod 600 key
+          sudo sed -n '/^-----BEGIN/,/^-----END/p' /etc/aochat/DEPLOY_KEY > key && chmod 600 key
           go="ssh -i key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
           if $go aochat-site@aochat.test id; then echo "It can run commands"; exit 1; fi
           if rsync -e "$go" aochat-site@aochat.test:pages/index.html stolen; then echo "It can read files"; exit 1; fi
           echo x > x
           rsync -e "$go" x aochat-site@aochat.test:../../../var/lib/aochat-site/.ssh/authorized_keys || true
           sudo grep -q '^restrict,command=' /var/lib/aochat-site/.ssh/authorized_keys
+      - name: Once the key is on GitHub, the script stops asking for it
+        run: |
+          sudo rm /etc/aochat/DEPLOY_KEY
+          sudo env DOMAIN="$DOMAIN" SKIP_HTTPS=1 bash deploy/setup-server.sh < /dev/null > third.txt
+          if grep -q 'gh secret set' third.txt; then echo "It asks for the key again"; exit 1; fi
+          if sudo test -e /etc/aochat/DEPLOY_KEY; then echo "It made another key"; exit 1; fi
+          [ "$(curl -fsS -o /dev/null -w '%{http_code}' "$SITE_URL/versions/")" = 200 ]
       - name: Use the contact form
         run: |
           send() { curl -s -o answer.txt -w '%{http_code}' -H 'Accept: application/json' -H "Origin: $1" --data-urlencode 'email=ana@example.com' --data-urlencode 'message=Sent by the server check' "$SITE_URL/contact/send"; }
