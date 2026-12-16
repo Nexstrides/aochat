@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { ACCENTS, SIDEBAR_SIZES, WEB_APPS, type Platform } from '@aochat/shared';
 import { z } from 'zod';
 import { UserFacingError, type MediaFile } from '../connectors/types.js';
@@ -183,7 +184,17 @@ export function createApp(deps: AppDeps): express.Express {
 
   // ---- Login flows ---------------------------------------------------------
 
-  api.post('/logins', async (req, res) => {
+  // Each step talks to the chat app's servers, so a signed-in user gets a fair number per minute.
+  const loginFlowLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    keyGenerator: (req) => req.userId,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many tries to connect an account. Please wait a minute and try again.' },
+  });
+
+  api.post('/logins', loginFlowLimit, async (req, res) => {
     const body = parse(z.object({ platform: z.enum(API_PLATFORMS) }), req.body);
     res.status(201).json(await manager.beginLogin(req.userId, body.platform));
   });
@@ -192,12 +203,12 @@ export function createApp(deps: AppDeps): express.Express {
     res.json(manager.getLogin(req.userId, req.params.id!));
   });
 
-  api.post('/logins/:id', async (req, res) => {
+  api.post('/logins/:id', loginFlowLimit, async (req, res) => {
     const body = parse(z.object({ values: z.record(z.string(), z.string().max(4096)) }), req.body);
     res.json(await manager.submitLogin(req.userId, req.params.id!, body.values));
   });
 
-  api.delete('/logins/:id', async (req, res) => {
+  api.delete('/logins/:id', loginFlowLimit, async (req, res) => {
     await manager.cancelLogin(req.userId, req.params.id!);
     res.status(204).end();
   });
