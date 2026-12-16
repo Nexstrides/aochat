@@ -15,6 +15,14 @@ describe('reading a proxy', () => {
     expect(parseProxy('socks5://ana:p%40ss%3Aw0rd@proxy.example.com:8080')).toEqual({ ...login, type: 'socks5' });
     expect(parseProxy('10.0.0.1:1080', 'socks5')).toMatchObject({ type: 'socks5', host: '10.0.0.1', port: 1080 });
     expect(parseProxy('[2001:db8::1]:3128')).toMatchObject({ host: '[2001:db8::1]', port: 3128 });
+    expect(parseProxy('ana@[2001:db8::1]:3128')).toMatchObject({ host: '[2001:db8::1]', port: 3128, username: 'ana', password: '' });
+  });
+
+  it('reads very long text at once', () => {
+    const started = Date.now();
+    for (const text of ['@['.repeat(100_000), `${'@['.repeat(100_000)}:1`]) expect(parseProxy(text)).toBeNull();
+    expect(parseProxy(`${'a:'.repeat(100_000)}@h:1`)).toMatchObject({ host: 'h', port: 1, username: 'a' });
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it('refuses what the browser could read as something else', () => {

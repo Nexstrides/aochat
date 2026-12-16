@@ -36,7 +36,8 @@ RETRY_SECONDS = int(os.environ.get("CONTACT_RETRY_SECONDS", "600"))
 MAX_BODY = 32 * 1024
 MAX_WAITING = 500
 TOPICS = {"problem": "Problem", "question": "Question", "idea": "Idea"}
-EMAIL = re.compile(r"[^\s@<>,;:\"()\[\]\\]+@[^\s@<>,;:\"()\[\]\\]+\.[^\s@<>,;:\"()\[\]\\]{2,}")
+# Anchored, and domain labels have no dot, so a long address cannot make the pattern backtrack.
+EMAIL = re.compile(r"^[^\s@<>,;:\"()\[\]\\]+@(?:[^\s@<>,;:\"()\[\]\\.]+\.)+[^\s@<>,;:\"()\[\]\\.]{2,}")
 
 new_message = threading.Event()
 

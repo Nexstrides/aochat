@@ -237,9 +237,14 @@ export function parseProxy(text: string, type: ProxyType = 'http'): ProxySetting
   const [, scheme, rest = ''] = /^(?:([a-z0-9]+):\/\/)?(.*?)\/?$/i.exec(text.trim()) ?? [];
   const name = scheme?.toLowerCase().replace(/^socks5?h?$/, 'socks5');
   if (name && !Object.hasOwn(PROXY_TYPES, name)) return null;
-  const first = /^([^:]*)(?::(.*))?@(\[[^\]]+\]|[^:@]+):(\d{1,5})$/.exec(rest);
+  // user:password@host:port. The address is after the last "@": a host never has one.
+  const at = rest.lastIndexOf('@');
+  const address = at < 0 ? null : /^(\[[^\]]+\]|[^:@]+):(\d{1,5})$/.exec(rest.slice(at + 1));
+  const login = rest.slice(0, at);
+  const colon = login.indexOf(':');
+  const first = address && [address[1], address[2], decode(colon < 0 ? login : login.slice(0, colon)), decode(colon < 0 ? '' : login.slice(colon + 1))];
   const last = first ? null : /^(\[[^\]]+\]|[^:]+):(\d{1,5})(?::([^:]*):(.*))?$/.exec(rest);
-  const [host, digits, username, password] = first ? [first[3], first[4], decode(first[1]!), decode(first[2] ?? '')] : (last?.slice(1) ?? []);
+  const [host, digits, username, password] = first ?? last?.slice(1) ?? [];
   const port = Number(digits);
   if (!host || !isProxyHost(host) || port < 1 || port > 65535) return null;
   return { type: (name as ProxyType | undefined) ?? type, host, port, username: username ?? '', password: password ?? '' };

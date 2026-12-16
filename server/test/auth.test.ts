@@ -203,6 +203,26 @@ describe('sign up and sign in', () => {
     expect(wrong.body.error).toBe(unknown.body.error);
   });
 
+  it('slows down one address that sends too many requests', async () => {
+    const { app } = setup();
+    for (let i = 0; i < 120; i++) await request(app).get('/api/auth/config').expect(200);
+    const res = await request(app).get('/api/auth/session').expect(429);
+    expect(res.body.error).toMatch(/Too many requests/);
+    expect(res.headers['ratelimit-policy']).toBeDefined();
+  });
+
+  it('slows down a user who starts too many account sign-ins', async () => {
+    const { app } = setup();
+    const agent = request.agent(app);
+    await agent.post('/api/auth/signup').send(alice).expect(201);
+    const other = request.agent(app);
+    await other.post('/api/auth/signup').send(bob).expect(201);
+    for (let i = 0; i < 30; i++) await agent.delete('/api/logins/none');
+    expect((await agent.post('/api/logins').send({ platform: 'demo' }).expect(429)).body.error).toMatch(/Too many tries/);
+    // Another user on the same server, from the same address, is not affected.
+    await other.post('/api/logins').send({ platform: 'demo' }).expect(201);
+  });
+
   it('rate limits repeated failed sign-ins', async () => {
     const { app } = setup();
     await request(app).post('/api/auth/signup').send(alice).expect(201);

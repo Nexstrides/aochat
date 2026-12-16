@@ -135,6 +135,9 @@ describe('reading notifications from each web app', () => {
   it.each([
     ['discord', 'Ada (#general, Makers)', 'hi: there', { chatTitle: '#general · Makers', type: 'group', senderName: 'Ada', text: 'hi: there' }],
     ['discord', 'Ada', 'note: buy milk', { chatTitle: 'Ada', type: 'private', senderName: 'Ada', text: 'note: buy milk' }],
+    ['discord', 'Ada (#general)', 'hi', { chatTitle: '#general', type: 'group', senderName: 'Ada', text: 'hi' }],
+    ['discord', 'Ada (mod) (#general, Makers (EU))', 'hi', { chatTitle: '#general · Makers (EU)', type: 'group', senderName: 'Ada (mod)', text: 'hi' }],
+    ['discord', 'Ada (#, Makers)', 'hi', { chatTitle: 'Ada (#, Makers)', type: 'private', senderName: 'Ada (#, Makers)', text: 'hi' }],
     ['slack', 'New message in #design', 'Ada: new mockups', { chatTitle: '#design', type: 'group', senderName: 'Ada', text: 'new mockups' }],
     ['slack', 'New message from Ada', 'lunch?', { chatTitle: 'Ada', type: 'private', senderName: 'Ada', text: 'lunch?' }],
     ['slack', '[Acme] in #ops', 'deploy done', { chatTitle: '#ops', type: 'group', senderName: '#ops', text: 'deploy done' }],
@@ -143,5 +146,11 @@ describe('reading notifications from each web app', () => {
     ['telegram', '  ', '', { chatTitle: 'New message', type: 'private', senderName: 'New message', text: '' }],
   ] as const)('%s: %s', (platform, title, body, expected) => {
     expect(parseWebNotification(platform, title, body)).toEqual(expected);
+  });
+
+  it('reads a very long title at once', () => {
+    const started = Date.now();
+    for (const end of ['', ')', ', x)']) parseWebNotification('discord', `a (#${'( (#'.repeat(50_000)}${end}`, 'hi');
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });
