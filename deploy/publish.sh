@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sends the website and any missing installers to the server. Run by GitHub Actions.
 #
-#   DEPLOY_KEY  the text setup-server.sh printed
+#   DEPLOY_KEY  the text setup-server.sh saved in /etc/aochat/DEPLOY_KEY
 #   GH_TOKEN    lets gh read the releases of GITHUB_REPOSITORY
 #   SITE_URL    where the website is, if not https://<server>
 set -euo pipefail
