@@ -2,6 +2,11 @@
 
 The website's versions page and the release notes are made from this file. Add a section for each version before you raise `version` in `desktop/package.json`.
 
+## 0.3.1
+
+- Security fixes.
+- Each installer now comes with a checksum file, AOChat-Setup.exe.sha256, so you can check that your download is complete and unchanged. The versions page lists the checksum of every version.
+
 ## 0.3.0
 
 - Each account can connect through its own HTTP, HTTPS or SOCKS5 proxy. Set it before you sign in, or later in the account's settings. The account never connects without it.
