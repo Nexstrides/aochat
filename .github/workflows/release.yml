@@ -1,11 +1,21 @@
-# Runs on every push to main:
+# Runs on pushes to main that change the website or the version:
 #  - builds the Windows installer, when desktop/package.json has a version that is not released yet
 #  - sends the website and the installers to the server
+# Other pushes would publish the same website again, so they don't start it. Run it from the
+# Actions tab to publish by hand, or to try a release again after a failed run.
 name: Publish
 
 on:
   push:
     branches: [main]
+    paths:
+      - 'site/**'
+      - 'CHANGELOG.md'
+      - 'desktop/package.json'
+      - 'deploy/publish.sh'
+      - 'deploy/build-site.mjs'
+      - 'deploy/list-releases.sh'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:

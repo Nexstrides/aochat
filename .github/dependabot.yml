@@ -3,11 +3,16 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     labels: [dependencies]
     commit-message:
       prefix: ci
       include: scope
+    groups:
+      # All updates of the actions come together in one pull request a month.
+      actions:
+        applies-to: version-updates
+        patterns: ["*"]
 
   - package-ecosystem: npm
     directory: /

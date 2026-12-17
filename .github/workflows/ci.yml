@@ -1,11 +1,13 @@
-# Runs on every pull request and every push to main: type checks, and the tests on Linux and
-# Windows. Building the Windows installer stays in the Publish workflow (release.yml).
+# Runs on every pull request: type checks and the tests on Linux. The tests on Windows run when the
+# pull request changes the app (the desktop app bundles the server and the web client) or the
+# packages it is built from; otherwise "Tests (Windows)" shows as skipped, which counts as passed.
+# Merges are not checked again on main: their pull request ran these checks, and the Publish
+# workflow (release.yml) runs the tests again before it builds an installer.
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  # Started by hand, it runs everything, the tests on Windows included.
   workflow_dispatch:
 
 permissions:
@@ -13,15 +15,32 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  # A new push to a pull request replaces its older run; every commit on main is checked.
+  # A new push to a pull request replaces its older run.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   typecheck:
     name: Typecheck
     runs-on: ubuntu-latest
+    outputs:
+      windows: ${{ steps.changes.outputs.windows }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The pull request merged into main, and main itself, to see what the pull request changes.
+          fetch-depth: 2
+      - id: changes
+        name: Does this need the tests on Windows?
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            app='^(desktop/|shared/|server/|web/|package(-lock)?\.json$|\.npmrc$|\.gitattributes$|\.github/workflows/ci\.yml$)'
+            if grep -qE "$app" <<<"$changed"; then windows=true; else windows=false; fi
+          else
+            windows=true
+          fi
+          echo "windows=$windows" >> "$GITHUB_OUTPUT"
+          echo "Tests on Windows: $windows" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -29,17 +48,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
 
-  test:
-    name: Tests (${{ matrix.name }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux
-            os: ubuntu-latest
-          - name: Windows
-            os: windows-latest
-    runs-on: ${{ matrix.os }}
+  test-linux:
+    name: Tests (Linux)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -47,6 +58,23 @@ jobs:
           node-version: 22
           cache: npm
       # The same as "npm run setup", but with exactly the versions in package-lock.json.
+      - run: npm ci --ignore-scripts
+      - run: npm rebuild better-sqlite3@12
+      - run: npm test
+
+  # Waits for the answer from Typecheck, and runs even when the type check fails.
+  # When it is skipped, the required check "Tests (Windows)" still reports, as skipped.
+  test-windows:
+    name: Tests (Windows)
+    needs: typecheck
+    if: ${{ !cancelled() && needs.typecheck.outputs.windows == 'true' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
       - run: npm ci --ignore-scripts
       - run: npm rebuild better-sqlite3@12
       - run: npm test
