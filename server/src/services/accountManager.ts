@@ -254,6 +254,13 @@ export class AccountManager {
     return this.store.getAccountDTO(accountId)!;
   }
 
+  /** Put the user's accounts in a new order, in every window they have open. */
+  reorderAccounts(userId: string, ids: readonly string[]): AccountDTO[] {
+    const order = this.store.reorderAccounts(userId, ids);
+    this.broadcast.toUser(userId, 'accounts:reordered', { ids: order });
+    return this.store.listAccounts(userId);
+  }
+
   async reconnect(userId: string, accountId: string): Promise<void> {
     this.requireAccount(userId, accountId);
     await this.startAccount(accountId);

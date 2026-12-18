@@ -1,5 +1,5 @@
 import { webAppOf, type AccountIcon as AccountIconValue } from '@aochat/shared';
-import { ImagePlus, Loader2, LogIn, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ImagePlus, Loader2, LogIn, RefreshCw, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { desktop } from '../lib/desktop';
@@ -32,6 +32,9 @@ export function AccountDialog({ accountId, onSignInAgain }: { accountId: string;
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const webState = useApp((s) => s.webStates[accountId]);
+  const place = useApp((s) => s.accounts.findIndex((a) => a.id === accountId));
+  const count = useApp((s) => s.accounts.length);
+  const moveAccount = useApp((s) => s.moveAccount);
   const fileRef = useRef<HTMLInputElement>(null);
 
   if (!account) return null;
@@ -185,6 +188,33 @@ export function AccountDialog({ accountId, onSignInAgain }: { accountId: string;
           className="h-5 w-5 accent-[var(--accent)]"
         />
       </label>
+
+      {count > 1 && (
+        <section aria-label="Place in the sidebar" className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5">
+          <div>
+            <div className="text-sm font-medium text-ink">Place in the sidebar</div>
+            <div className="text-xs text-ink-muted" aria-live="polite">
+              {place + 1} of {count}. You can also drag its icon.
+            </div>
+          </div>
+          <div className="flex shrink-0 gap-1.5">
+            <button
+              onClick={() => void moveAccount(account.id, place - 1)}
+              disabled={place <= 0}
+              className="flex items-center gap-1 rounded-lg border border-line-strong px-2.5 py-1.5 text-sm text-ink hover:bg-hover disabled:opacity-40"
+            >
+              <ArrowUp size={14} /> Move up
+            </button>
+            <button
+              onClick={() => void moveAccount(account.id, place + 1)}
+              disabled={place >= count - 1}
+              className="flex items-center gap-1 rounded-lg border border-line-strong px-2.5 py-1.5 text-sm text-ink hover:bg-hover disabled:opacity-40"
+            >
+              <ArrowDown size={14} /> Move down
+            </button>
+          </div>
+        </section>
+      )}
 
       {isWeb && desktop && <AccountProxy accountId={account.id} />}
 

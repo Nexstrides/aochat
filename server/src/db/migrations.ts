@@ -135,4 +135,13 @@ export const migrations: string[] = [
     at_start INTEGER NOT NULL DEFAULT 0
   );
   `,
+  // 8: order of the accounts in the sidebar, chosen by the user (oldest first until then)
+  `
+  ALTER TABLE accounts ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+  UPDATE accounts SET position = (
+    SELECT COUNT(*) FROM accounts AS earlier
+    WHERE earlier.user_id = accounts.user_id
+      AND (earlier.created_at < accounts.created_at OR (earlier.created_at = accounts.created_at AND earlier.id < accounts.id))
+  );
+  `,
 ];

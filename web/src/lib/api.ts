@@ -86,6 +86,8 @@ export const api = {
   updateAccount: (id: string, patch: { displayName?: string | null; color?: string | null; icon?: AccountIcon; enabled?: boolean }) =>
     request<AccountDTO>('PATCH', `/api/accounts/${id}`, patch),
   removeAccount: (id: string) => request<void>('DELETE', `/api/accounts/${id}`),
+  /** Put the accounts in this order in the sidebar. Accounts left out keep their order and come last. */
+  reorderAccounts: (ids: string[]) => request<AccountDTO[]>('PUT', '/api/accounts/order', { ids }),
   reconnectAccount: (id: string) => request<void>('POST', `/api/accounts/${id}/reconnect`),
   syncAccount: (id: string) => request<void>('POST', `/api/accounts/${id}/sync`),
 

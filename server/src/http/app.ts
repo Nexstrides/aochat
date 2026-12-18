@@ -128,6 +128,12 @@ export function createApp(deps: AppDeps): express.Express {
     res.json(manager.listAccounts(req.userId));
   });
 
+  /** Put the accounts in the order the user chose for the sidebar. Accounts left out of the list keep their order and come last. */
+  api.put('/accounts/order', (req, res) => {
+    const body = parse(z.object({ ids: z.array(z.string().min(1).max(64)).max(1000) }), req.body);
+    res.json(manager.reorderAccounts(req.userId, body.ids));
+  });
+
   /** Add an account that signs in through the platform's own web app (desktop app). */
   api.post('/accounts/web', (req, res) => {
     const body = parse(

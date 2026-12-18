@@ -261,6 +261,8 @@ export interface NewMessageEvent {
 export interface ServerToClientEvents {
   'account:updated': (account: AccountDTO) => void;
   'account:removed': (payload: { id: string }) => void;
+  /** The user put their accounts in a new order: every id of theirs, first to last. */
+  'accounts:reordered': (payload: { ids: string[] }) => void;
   'chats:synced': (payload: { accountId: string }) => void;
   'chat:updated': (chat: ChatDTO) => void;
   'message:new': (payload: NewMessageEvent) => void;

@@ -11,7 +11,7 @@ AOChat comes in two forms that share the same code:
 
 | Area | What you get |
 | --- | --- |
-| Accounts | Any number of accounts per app, side by side, each with its own separate sign-in and, if you like, a proxy: one for the whole app, or its own. Rename, colour, disable, reconnect or remove each one. |
+| Accounts | Any number of accounts per app, side by side, each with its own separate sign-in and, if you like, a proxy: one for the whole app, or its own. Rename, colour, disable, reconnect or remove each one, and drag them into the order you like. |
 | Icons | Choose an icon per account: the app logo, initials, an emoji or your own picture. Three sidebar icon sizes. |
 | Inbox | Unified chat list across every account, or one account at a time. Search, unread and archived filters, pin, mute, archive, mark as read. |
 | Chat | History with infinite scroll, replies, edits and deletions from the platform, read receipts, photos with a lightbox, video, voice, files, emoji picker, drafts that survive a reload. |
@@ -50,7 +50,7 @@ Every enabled account keeps running in the background. When a chat app raises a 
 
 For mail services that show their unread count in the page title, such as Gmail, AOChat also alerts you when that count goes up.
 
-Right-click an account in the sidebar to rename it, change its icon, turn it off or remove it. Removing an account erases its sign-in from this computer. The sidebar icon size is under **Settings → Appearance**; starting with Windows and running in the tray are under **Settings → Desktop**.
+Right-click an account in the sidebar to rename it, change its icon, turn it off or remove it. Removing an account erases its sign-in from this computer. To change the order of the sidebar, drag an icon to its new place; without a mouse, select the icon and press **Ctrl+↑** or **Ctrl+↓**, or use **Move up** and **Move down** in its settings. AOChat keeps the order, and every window you have open shows it. The sidebar icon size is under **Settings → Appearance**; starting with Windows and running in the tray are under **Settings → Desktop**.
 
 ### Signing in with a PIN
 
