@@ -6,6 +6,7 @@ import { desktop } from '../lib/desktop';
 import { squareIcon } from '../lib/image';
 import { useApp } from '../store';
 import { AccountIcon } from './AccountIcon';
+import { AccountAddress } from './AddressCheck';
 import { Modal } from './Modal';
 import { PLATFORM_META } from './PlatformIcon';
 import { AccountProxy } from './ProxySettings';
@@ -217,6 +218,7 @@ export function AccountDialog({ accountId, onSignInAgain }: { accountId: string;
       )}
 
       {isWeb && desktop && <AccountProxy accountId={account.id} />}
+      {isWeb && desktop && <AccountAddress accountId={account.id} />}
 
       <div className={`mt-4 grid grid-cols-2 gap-2 ${isWeb ? 'hidden' : ''}`}>
         {account.status === 'auth_required' ? (

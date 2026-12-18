@@ -6,6 +6,7 @@ import { desktopSupported, playChime, requestDesktopPermission } from '../lib/no
 import { useApp } from '../store';
 import { Modal } from './Modal';
 import { PinSettings } from './PinSettings';
+import { AppAddresses } from './AddressCheck';
 import { DefaultProxy } from './ProxySettings';
 import { Kbd, SegmentedControl, SHORTCUTS, Toggle } from './ui';
 
@@ -253,7 +254,12 @@ export function SettingsDialog({ initialTab = 'appearance' }: { initialTab?: Tab
 
       {tab === 'pin' && <PinSettings />}
 
-      {tab === 'proxy' && <DefaultProxy />}
+      {tab === 'proxy' && (
+        <>
+          <DefaultProxy />
+          <AppAddresses />
+        </>
+      )}
 
       {tab === 'desktop' && <DesktopTab />}
 

@@ -128,6 +128,12 @@ export function sharedLogin(logins: ReadonlyArray<readonly [string, string] | nu
   return [first[0], first[1]];
 }
 
+/** The address and country in the answer of the check page, which lists them as "ip=…" and "loc=…" lines. */
+export function readTrace(text: string): { ip: string | null; country: string | null } {
+  const ip = /^ip=([0-9a-f.:]+)$/im.exec(text)?.[1] ?? null;
+  return { ip, country: ip ? (/^loc=([A-Z]{2})$/m.exec(text)?.[1] ?? null) : null };
+}
+
 /** Plain-language reason when the proxy an account connects through is what failed, otherwise null. */
 export function proxyErrorText(code: number, rejected: boolean): string | null {
   // Every net error about reaching, signing in to or going through a proxy.

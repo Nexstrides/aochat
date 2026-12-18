@@ -1,8 +1,8 @@
-import { Inbox, Keyboard, LogOut, Moon, Plus, Search, Settings, Sun, User, Users } from 'lucide-react';
+import { Inbox, Keyboard, LogOut, Moon, Plus, Search, Settings, ShieldCheck, Sun, User, Users } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { urls } from '../lib/api';
-import { useOverlay } from '../lib/desktop';
+import { desktop, useOverlay } from '../lib/desktop';
 import { useApp } from '../store';
 import { AccountIcon } from './AccountIcon';
 import { Avatar } from './Avatar';
@@ -87,6 +87,19 @@ export function CommandPalette({ onClose, onShortcuts }: { onClose: () => void; 
         run: () => void s.saveSettings({ ...settings, theme: dark ? 'light' : 'dark' }),
       },
       { id: 'settings', label: 'Settings', icon: <Settings size={18} />, run: () => s.setDialog({ type: 'settings' }) },
+      ...(desktop && accounts.some((a) => a.kind === 'web' && a.enabled)
+        ? [
+            {
+              id: 'addresses',
+              label: 'Check the address of every app',
+              icon: <ShieldCheck size={18} />,
+              run: () => {
+                s.setDialog({ type: 'settings', tab: 'proxy' });
+                void s.checkAllAddresses();
+              },
+            },
+          ]
+        : []),
       { id: 'profile', label: 'Your profile', icon: <User size={18} />, run: () => s.setDialog({ type: 'profile' }) },
       { id: 'shortcuts', label: 'Keyboard shortcuts', icon: <Keyboard size={18} />, run: onShortcuts },
       { id: 'signout', label: 'Sign out', icon: <LogOut size={18} />, run: () => void s.signOut() },

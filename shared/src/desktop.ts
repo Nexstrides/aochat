@@ -225,6 +225,24 @@ export const DEFAULT_PROXY_ID = 'default';
 
 export type ProxyCheck = { ip: string; country: string | null; error?: undefined } | { error: string };
 
+/** How an account connects: through its own proxy, the default proxy, or the computer's own connection. */
+export type ConnectionRoute = ProxySource | 'direct';
+
+/** The address an account's own browser session connects from, as the check page saw it. */
+export interface AddressCheck {
+  accountId: string;
+  /** When the check finished. */
+  at: number;
+  via: ConnectionRoute;
+  /** Null when the check got no answer: see error. */
+  ip: string | null;
+  /** Two-letter country code, when the check page gives one. */
+  country: string | null;
+  error: string | null;
+  /** The proxy failed, so the account has no connection at all, and nothing was sent past it. */
+  proxyDown: boolean;
+}
+
 /** Only names and addresses: anything else could change the meaning of the browser's proxy rules. */
 export function isProxyHost(host: string): boolean {
   return host.length <= 253 && (/^[a-z0-9_]([a-z0-9_.-]*[a-z0-9_])?$/i.test(host) || /^\[[0-9a-f:.]+\]$/i.test(host));
@@ -367,6 +385,11 @@ export interface DesktopBridge {
      * account with that id, or from the default proxy with DEFAULT_PROXY_ID.
      */
     checkProxy(proxy: ProxySettings, savedFor: string | null): Promise<ProxyCheck>;
+    /**
+     * Find out which address a running account's own pages connect from, through exactly the
+     * route they use. Null when the account is not running in this window.
+     */
+    checkAddress(accountId: string): Promise<AddressCheck | null>;
     /** Silence sounds from accounts that are not on screen. */
     setQuiet(quiet: boolean): void;
   };

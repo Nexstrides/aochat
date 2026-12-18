@@ -22,6 +22,7 @@ const bridge: DesktopBridge = {
     defaultProxy: () => ipcRenderer.invoke('desktop:default-proxy'),
     setDefaultProxy: (proxy) => ipcRenderer.invoke('desktop:set-default-proxy', proxy),
     checkProxy: (proxy, savedFor) => ipcRenderer.invoke('desktop:check-proxy', proxy, savedFor),
+    checkAddress: (accountId) => ipcRenderer.invoke('desktop:check-address', accountId),
     setQuiet: (quiet) => ipcRenderer.send('desktop:web-quiet', quiet),
   },
   notify: (notification) => ipcRenderer.send('desktop:notify', notification),

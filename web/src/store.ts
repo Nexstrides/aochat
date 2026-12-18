@@ -2,6 +2,7 @@ import {
   DEFAULT_SETTINGS,
   messagePreview,
   type AccountDTO,
+  type AddressCheck,
   type ChatDTO,
   type LoginSessionDTO,
   type MessageDTO,
@@ -84,6 +85,8 @@ interface AppState {
   login: LoginSessionDTO | null;
   /** Live state of browser-based accounts, reported by the desktop app. */
   webStates: Record<string, WebViewState>;
+  /** The last address check of each browser-based account, and whether one is running now. */
+  addresses: Record<string, { check: AddressCheck | null; checking: boolean }>;
 
   init(): Promise<void>;
   teardown(): void;
@@ -119,6 +122,12 @@ interface AppState {
   moveAccount(id: string, index: number): Promise<void>;
   /** Show the accounts in the order another window chose. */
   applyAccountOrder(ids: string[]): void;
+  /** Find out which address a running browser-based account connects from (desktop app only). */
+  checkAddress(accountId: string): Promise<void>;
+  /** Check every running browser-based account, a few at a time. */
+  checkAllAddresses(): Promise<void>;
+  /** Drop the address checks of these accounts, or of all, once their proxy changed. */
+  forgetAddresses(accountIds?: string[]): void;
   saveSettings(settings: UserSettings): Promise<void>;
   toast(t: Omit<Toast, 'id'>): void;
   dismissToast(id: string): void;
@@ -168,6 +177,7 @@ const workspaceDefaults = () => ({
   dialog: null as Dialog,
   login: null as LoginSessionDTO | null,
   webStates: {} as Record<string, WebViewState>,
+  addresses: {} as Record<string, { check: AddressCheck | null; checking: boolean }>,
 });
 
 export const useApp = create<AppState>()((set, get) => ({
@@ -491,6 +501,36 @@ export const useApp = create<AppState>()((set, get) => ({
 
   applyAccountOrder(ids) {
     set((s) => ({ accounts: inOrder(s.accounts, ids) }));
+  },
+
+  async checkAddress(accountId) {
+    if (!desktop || get().addresses[accountId]?.checking) return;
+    const mark = (entry: { check?: AddressCheck | null; checking: boolean }) =>
+      set((s) => ({ addresses: { ...s.addresses, [accountId]: { check: s.addresses[accountId]?.check ?? null, ...entry } } }));
+    mark({ checking: true });
+    try {
+      mark({ check: await desktop.web.checkAddress(accountId), checking: false });
+    } catch (err) {
+      mark({ checking: false });
+      get().reportError(err);
+    }
+  },
+
+  forgetAddresses(accountIds) {
+    // A check still running keeps its place: it reports the route it found.
+    const keep = (id: string, a: { checking: boolean }) => a.checking || (accountIds !== undefined && !accountIds.includes(id));
+    set((s) => ({ addresses: Object.fromEntries(Object.entries(s.addresses).filter(([id, a]) => keep(id, a))) }));
+  },
+
+  async checkAllAddresses() {
+    const ids = get()
+      .accounts.filter((a) => a.kind === 'web' && a.enabled)
+      .map((a) => a.id);
+    const next = () => ids.shift();
+    const worker = async () => {
+      for (let id = next(); id; id = next()) await get().checkAddress(id);
+    };
+    await Promise.all([worker(), worker(), worker()]);
   },
 
   removeAccountLocal(id) {

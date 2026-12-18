@@ -16,6 +16,7 @@ import path from 'node:path';
 import {
   hostMatches,
   webAppOf,
+  type AddressCheck,
   type ViewBounds,
   type WebAccountRef,
   type WebCommand,
@@ -469,6 +470,12 @@ export class WebViews {
    * Change the default proxy and start the page of every account without a proxy of its own
    * again, through the new one. Answers with what is wrong, or null.
    */
+  /** Which address a running account's pages connect from. Null when it is not running here. */
+  async checkAddress(accountId: unknown): Promise<AddressCheck | null> {
+    const v = isAccountId(accountId) ? this.views.get(accountId) : undefined;
+    return v ? this.proxies.checkAccount(v.view.webContents.session, v.ref.id) : null;
+  }
+
   async setDefaultProxy(proxy: unknown): Promise<string | null> {
     const problem = this.proxies.saveDefault(proxy);
     if (problem) return problem;
