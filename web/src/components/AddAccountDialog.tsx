@@ -6,7 +6,7 @@ import { desktop } from '../lib/desktop';
 import { useApp } from '../store';
 import { Modal } from './Modal';
 import { PlatformBadge } from './PlatformIcon';
-import { EMPTY_PROXY, ProxyFields, readDraft, type ProxyDraft } from './ProxySettings';
+import { describeProxy, EMPTY_PROXY, ProxyFields, readDraft, useDefaultProxy, type ProxyDraft } from './ProxySettings';
 import { DesktopHint } from './WebAccountView';
 import { WebAppPicker } from './WebAppPicker';
 
@@ -131,6 +131,7 @@ export function AddAccountDialog({ initialPlatform }: { initialPlatform?: Platfo
   const addWebAccount = useApp((s) => s.addWebAccount);
   /** Set before the app is picked, so that its sign-in page already opens through the proxy. */
   const [proxy, setProxy] = useState<ProxyDraft | null>(null);
+  const [defaultProxy] = useDefaultProxy();
   /** In the desktop app people sign in on the app's own page; connecting through its API is for advanced use. */
   const [viaApi, setViaApi] = useState(!desktop || Boolean(initialPlatform));
   const loginRef = useRef(login);
@@ -202,8 +203,12 @@ export function AddAccountDialog({ initialPlatform }: { initialPlatform?: Platfo
           <div className="mb-4 rounded-lg border border-line px-3 py-2.5">
             <label className="flex items-center justify-between gap-4">
               <span>
-                <span className="block text-sm font-medium text-ink">Connect through a proxy</span>
-                <span className="block text-xs text-ink-muted">For this account only. The app never sees the address of your own connection.</span>
+                <span className="block text-sm font-medium text-ink">{defaultProxy ? 'Connect through its own proxy' : 'Connect through a proxy'}</span>
+                <span className="block text-xs text-ink-muted">
+                  {defaultProxy
+                    ? `Otherwise it connects through the default proxy, ${describeProxy(defaultProxy)}.`
+                    : 'For this account only. The app never sees the address of your own connection.'}
+                </span>
               </span>
               <input type="checkbox" checked={proxy !== null} onChange={(e) => setProxy(e.target.checked ? EMPTY_PROXY : null)} className="h-5 w-5 shrink-0 accent-[var(--accent)]" />
             </label>

@@ -11,7 +11,7 @@ AOChat comes in two forms that share the same code:
 
 | Area | What you get |
 | --- | --- |
-| Accounts | Any number of accounts per app, side by side, each with its own separate sign-in and, if you like, its own proxy. Rename, colour, disable, reconnect or remove each one. |
+| Accounts | Any number of accounts per app, side by side, each with its own separate sign-in and, if you like, a proxy: one for the whole app, or its own. Rename, colour, disable, reconnect or remove each one. |
 | Icons | Choose an icon per account: the app logo, initials, an emoji or your own picture. Three sidebar icon sizes. |
 | Inbox | Unified chat list across every account, or one account at a time. Search, unread and archived filters, pin, mute, archive, mark as read. |
 | Chat | History with infinite scroll, replies, edits and deletions from the platform, read receipts, photos with a lightbox, video, voice, files, emoji picker, drafts that survive a reload. |
@@ -61,12 +61,14 @@ Under **Settings → PIN**, set a PIN of 4 to 12 digits to open AOChat without y
 - AOChat keeps you signed in between starts. To be asked each time, turn on **Ask for the PIN every time AOChat starts**. Your accounts then connect, and messages arrive, once you have entered it.
 - The PIN keeps others out of the AOChat window. It does not encrypt the files listed under [Where data is kept](#where-data-is-kept).
 
-### Using a proxy for an account
+### Using a proxy
 
-Each browser sign-in account can have its own HTTP, HTTPS or SOCKS5 proxy, with or without a user name and password. Turn on **Connect through a proxy** in the **Add an account** window, so the app's first page already opens through it, or use **Proxy** in the account's settings. You can paste the whole line from your provider, such as `host:port:user:password`. **Check proxy** asks cloudflare.com which address it sees.
+Browser sign-in accounts can connect through an HTTP, HTTPS or SOCKS5 proxy, with or without a user name and password. You can paste the whole line from your provider, such as `host:port:user:password`. **Check proxy** asks cloudflare.com which address it sees.
 
-- The account connects only through its proxy. If the proxy is down, the account shows an error and does not fall back to your own address. Calls cannot reveal your address either, though they may not work.
-- Accounts without a proxy use the connection of the computer, including a proxy set in Windows. Calls go past that Windows proxy, so an app can still see your own address; only a proxy set in AOChat prevents this.
+- **A default proxy for the whole app:** open **Settings → Proxy** and choose **Set a default proxy**. Every account without a proxy of its own connects through it, including accounts you add later. Saving or removing it opens those accounts again with the new setting.
+- **A proxy for one account:** turn on **Connect through a proxy** (**Connect through its own proxy** once a default proxy is set) in the **Add an account** window, so the app's first page already opens through it, or use **Proxy** in the account's settings. An account's own proxy always wins over the default one. **Use the default proxy** in the account's settings removes its own proxy again.
+- An account connects only through its proxy, its own or the default one. If the proxy is down, the account shows an error and does not fall back to your own address. Calls cannot reveal your address either, though they may not work.
+- Accounts without a proxy, when no default proxy is set, use the connection of the computer, including a proxy set in Windows. Calls go past that Windows proxy, so an app can still see your own address; only a proxy set in AOChat prevents this.
 - Links that open in your normal browser do not use the proxy.
 - Choose a proxy you trust that keeps the same address, ideally in the country you normally use the app from. Apps may ask you to sign in again when the address jumps around, and shared or free proxies often have a worse reputation than your own connection.
 
@@ -279,7 +281,7 @@ Add the driver to `server/src/connectors/index.ts` and a name, colour and icon t
 - Accounts added by browser sign-in fill the unified inbox from notifications only: no older messages, and you reply on the app's own page. If you turn off notifications inside a chat app, AOChat does not see its messages.
 - Google accepts the sign-in page only when AOChat identifies itself truthfully, which it does. Google may still refuse some accounts, for example ones managed by an organisation.
 - Chat apps can change their pages or stop supporting embedded browsers at any time, which may break their sign-in or unread counts.
-- Proxies work for browser sign-in accounts, not for API connections.
+- Proxies, including the default proxy, work for browser sign-in accounts, not for API connections.
 - API connections: sending is text only; attachments can be viewed and downloaded but not uploaded yet.
 - Slack thread replies appear in the main timeline as replies to their parent message.
 - WhatsApp history beyond the initial sync is not fetched on demand.

@@ -1,11 +1,12 @@
 import { ACCENTS, type Accent, type DesktopSettings, type NotificationSettings, type UserSettings } from '@aochat/shared';
-import { AppWindow, Bell, Keyboard, KeyRound, Monitor, Moon, Palette, Sun } from 'lucide-react';
+import { AppWindow, Bell, Keyboard, KeyRound, Monitor, Moon, Palette, Route, Sun } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { desktop } from '../lib/desktop';
 import { desktopSupported, playChime, requestDesktopPermission } from '../lib/notify';
 import { useApp } from '../store';
 import { Modal } from './Modal';
 import { PinSettings } from './PinSettings';
+import { DefaultProxy } from './ProxySettings';
 import { Kbd, SegmentedControl, SHORTCUTS, Toggle } from './ui';
 
 const ACCENT_SWATCH: Record<Accent, string> = {
@@ -78,7 +79,7 @@ function DesktopTab() {
   );
 }
 
-type Tab = 'appearance' | 'notifications' | 'pin' | 'desktop' | 'shortcuts';
+type Tab = 'appearance' | 'notifications' | 'pin' | 'proxy' | 'desktop' | 'shortcuts';
 
 const TABS: Array<{ id: Tab; label: string; icon: ReactNode }> = [
   { id: 'appearance', label: 'Appearance', icon: <Palette size={16} /> },
@@ -86,6 +87,7 @@ const TABS: Array<{ id: Tab; label: string; icon: ReactNode }> = [
   ...(desktop
     ? [
         { id: 'pin' as const, label: 'PIN', icon: <KeyRound size={16} /> },
+        { id: 'proxy' as const, label: 'Proxy', icon: <Route size={16} /> },
         { id: 'desktop' as const, label: 'Desktop', icon: <AppWindow size={16} /> },
       ]
     : []),
@@ -113,7 +115,7 @@ export function SettingsDialog({ initialTab = 'appearance' }: { initialTab?: Tab
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition ${
+            className={`-mb-px flex items-center gap-1.5 border-b-2 px-2.5 py-2 text-sm font-medium transition ${
               tab === t.id ? 'border-accent text-accent-text' : 'border-transparent text-ink-muted hover:text-ink'
             }`}
           >
@@ -250,6 +252,8 @@ export function SettingsDialog({ initialTab = 'appearance' }: { initialTab?: Tab
       )}
 
       {tab === 'pin' && <PinSettings />}
+
+      {tab === 'proxy' && <DefaultProxy />}
 
       {tab === 'desktop' && <DesktopTab />}
 

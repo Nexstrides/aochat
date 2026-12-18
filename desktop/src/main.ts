@@ -16,6 +16,7 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron';
 import path from 'node:path';
+import { DEFAULT_PROXY_ID } from '@aochat/shared';
 import type { DesktopAction, DesktopEvents, DesktopNotification, DesktopSettings, ViewBounds, WebAccountRef, WebCommand } from '@aochat/shared';
 import { attachContextMenu } from './contextMenu';
 import { buildMenu } from './menu';
@@ -229,7 +230,9 @@ function registerIpc(): void {
   on('desktop:web-open-notification', (id: string, notificationId: string) => views?.openNotification(id, String(notificationId)));
   handle('desktop:proxies', () => proxies.list());
   handle('desktop:set-proxy', (id: string, proxy: unknown) => views?.setProxy(id, proxy) ?? null);
-  handle('desktop:check-proxy', (proxy: unknown, id: string | null) => proxies.check(proxy, isAccountId(id) ? id : null));
+  handle('desktop:default-proxy', () => proxies.defaultInfo());
+  handle('desktop:set-default-proxy', (proxy: unknown) => views?.setDefaultProxy(proxy) ?? null);
+  handle('desktop:check-proxy', (proxy: unknown, id: string | null) => proxies.check(proxy, id === DEFAULT_PROXY_ID || isAccountId(id) ? id : null));
   on('desktop:web-quiet', (quiet: boolean) => views?.setQuiet(Boolean(quiet)));
 
   on('desktop:notify', (n: DesktopNotification) => {

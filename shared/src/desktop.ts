@@ -214,6 +214,15 @@ export interface ProxySettings {
 /** What the workspace page gets to know about a saved proxy. The password stays in the shell. */
 export type ProxyInfo = Omit<ProxySettings, 'password'> & { hasPassword: boolean };
 
+/**
+ * Which proxy an account connects through: its own, or the default proxy of the app,
+ * which every account without its own uses.
+ */
+export type ProxySource = 'account' | 'default';
+
+/** Stands for the default proxy where the id of an account is asked for. */
+export const DEFAULT_PROXY_ID = 'default';
+
 export type ProxyCheck = { ip: string; country: string | null; error?: undefined } | { error: string };
 
 /** Only names and addresses: anything else could change the meaning of the browser's proxy rules. */
@@ -269,8 +278,8 @@ export interface WebViewState {
   unread: number | null;
   /** The web app signals activity without giving a number. */
   attention: boolean;
-  /** The account connects through a proxy of its own. */
-  proxied: boolean;
+  /** The proxy the account connects through, and only through; null when it uses the computer's connection. */
+  proxy: ProxySource | null;
 }
 
 export interface WebNotification {
@@ -342,12 +351,22 @@ export interface DesktopBridge {
     /** Erase the account's sign-in and all its browser data from this computer. */
     forget(accountId: string): Promise<void>;
     openNotification(accountId: string, notificationId: string): void;
-    /** The proxy of each account that has one. */
+    /** The proxy of each account that has one of its own. */
     proxies(): Promise<Record<string, ProxyInfo>>;
-    /** Connect an account through a proxy, or directly again with null. Answers with what is wrong, or null. */
+    /**
+     * Connect an account through a proxy of its own, or with null through the default proxy again
+     * (or directly, when there is none). Answers with what is wrong, or null.
+     */
     setProxy(accountId: string, proxy: ProxySettings | null): Promise<string | null>;
-    /** Find out which address other sites see through a proxy. The account supplies a saved password. */
-    checkProxy(proxy: ProxySettings, accountId: string | null): Promise<ProxyCheck>;
+    /** The proxy every account without its own connects through, or null. */
+    defaultProxy(): Promise<ProxyInfo | null>;
+    /** Set the default proxy, or remove it with null. Answers with what is wrong, or null. */
+    setDefaultProxy(proxy: ProxySettings | null): Promise<string | null>;
+    /**
+     * Find out which address other sites see through a proxy. A saved password comes from the
+     * account with that id, or from the default proxy with DEFAULT_PROXY_ID.
+     */
+    checkProxy(proxy: ProxySettings, savedFor: string | null): Promise<ProxyCheck>;
     /** Silence sounds from accounts that are not on screen. */
     setQuiet(quiet: boolean): void;
   };

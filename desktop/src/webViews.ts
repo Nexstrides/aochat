@@ -151,7 +151,7 @@ export class WebViews {
     const v: View = {
       ref,
       view,
-      state: { accountId: ref.id, status: 'loading', error: null, busy: false, canGoBack: false, canGoForward: false, unread: null, attention: false, proxied: this.proxies.has(ref.id) },
+      state: { accountId: ref.id, status: 'loading', error: null, busy: false, canGoBack: false, canGoForward: false, unread: null, attention: false, proxy: this.proxies.source(ref.id) },
       retries: 0,
       retryTimer: null,
       unreadTimer: null,
@@ -276,10 +276,11 @@ export class WebViews {
 
   /**
    * Calls look for the fastest route, and any page can ask for the addresses found on the way.
-   * Keep the ones inside the user's network out, and with a proxy the computer's own as well.
+   * Keep the ones inside the user's network out, and with a proxy (its own or the default one)
+   * the computer's own as well.
    */
   private guardAddress(wc: WebContents, accountId: string): void {
-    wc.setWebRTCIPHandlingPolicy(this.proxies.has(accountId) ? 'disable_non_proxied_udp' : 'default_public_interface_only');
+    wc.setWebRTCIPHandlingPolicy(this.proxies.uses(accountId) ? 'disable_non_proxied_udp' : 'default_public_interface_only');
   }
 
   private configureSession(ses: Session, ref: WebAccountRef): void {
@@ -460,11 +461,32 @@ export class WebViews {
     const problem = this.proxies.save(id, proxy);
     const v = this.views.get(id);
     if (problem || !v) return problem;
+    await this.reconnect(v);
+    return null;
+  }
+
+  /**
+   * Change the default proxy and start the page of every account without a proxy of its own
+   * again, through the new one. Answers with what is wrong, or null.
+   */
+  async setDefaultProxy(proxy: unknown): Promise<string | null> {
+    const problem = this.proxies.saveDefault(proxy);
+    if (problem) return problem;
+    // One after the other, like at the start, and each only once its proxy is in place.
+    for (const v of [...this.views.values()]) {
+      if (!this.proxies.hasOwn(v.ref.id) && this.views.get(v.ref.id) === v) await this.reconnect(v);
+    }
+    return null;
+  }
+
+  /** Open an account's page again through the proxy it should use now. */
+  private async reconnect(v: View): Promise<void> {
+    const id = v.ref.id;
     const wc = v.view.webContents;
     this.guardAddress(wc, id);
-    this.patch(v, { proxied: this.proxies.has(id) });
+    this.patch(v, { proxy: this.proxies.source(id) });
     if (v.retryTimer) clearTimeout(v.retryTimer);
-    if (!v.started) return null;
+    if (!v.started) return;
     // Leave the page first, so that nothing it still has open reaches the app from the old address.
     this.patch(v, { status: 'loading', error: null });
     await wc.loadURL('about:blank').catch(() => undefined);
@@ -473,7 +495,6 @@ export class WebViews {
     await wc.session.closeAllConnections();
     v.retries = 0;
     if (this.views.get(id) === v) this.load(v);
-    return null;
   }
 
   private fail(v: View, message: string): void {

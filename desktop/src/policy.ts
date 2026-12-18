@@ -117,7 +117,18 @@ export function isAccountId(id: unknown): id is string {
   return typeof id === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 }
 
-/** Plain-language reason when an account's own proxy is what failed, otherwise null. */
+/**
+ * The user name and password to give a proxy that asks without saying which account it asks for.
+ * Only when every account it could be asking for would answer the same, as accounts on the
+ * default proxy do. Otherwise null: never guess between accounts.
+ */
+export function sharedLogin(logins: ReadonlyArray<readonly [string, string] | null>): [string, string] | null {
+  const first = logins[0];
+  if (!first || logins.some((l) => !l || l[0] !== first[0] || l[1] !== first[1])) return null;
+  return [first[0], first[1]];
+}
+
+/** Plain-language reason when the proxy an account connects through is what failed, otherwise null. */
 export function proxyErrorText(code: number, rejected: boolean): string | null {
   // Every net error about reaching, signing in to or going through a proxy.
   if (![-21, -100, -101, -102, -105, -106, -111, -115, -118, -120, -121, -127, -130, -131, -136, -137, -140].includes(code)) return null;

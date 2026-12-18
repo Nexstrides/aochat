@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserUserAgent, canOpenExternally, decideWindowOpen, isAccountId, isAppPage, needsRealIdentity, parseTitle } from '../src/policy';
+import { browserUserAgent, canOpenExternally, decideWindowOpen, isAccountId, isAppPage, needsRealIdentity, parseTitle, sharedLogin } from '../src/policy';
 
 describe('unread counts from page titles', () => {
   it.each([
@@ -93,5 +93,22 @@ describe('identity', () => {
   it('accepts only server-made account ids', () => {
     expect(isAccountId('3f2b8c1e-9a4d-4c55-8f6b-0d1e2f3a4b5c')).toBe(true);
     for (const bad of ['../../etc', '', 'a/b', null, 42]) expect(isAccountId(bad)).toBe(false);
+  });
+});
+
+describe('answering a proxy that does not say which account it asks for', () => {
+  const ana = ['ana', 'secret'] as const;
+  it('answers when every account it could mean has the same sign-in, as on the default proxy', () => {
+    expect(sharedLogin([ana])).toEqual(['ana', 'secret']);
+    expect(sharedLogin([ana, ['ana', 'secret'], ana])).toEqual(['ana', 'secret']);
+  });
+  it('does not guess between accounts with different sign-ins', () => {
+    expect(sharedLogin([ana, ['ana', 'other']])).toBeNull();
+    expect(sharedLogin([ana, ['bo', 'secret']])).toBeNull();
+    expect(sharedLogin([ana, null])).toBeNull();
+  });
+  it('does not answer for nobody', () => {
+    expect(sharedLogin([])).toBeNull();
+    expect(sharedLogin([null])).toBeNull();
   });
 });

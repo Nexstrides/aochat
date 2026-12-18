@@ -22,6 +22,8 @@ interface StateFile {
   mediaAllowed: Record<string, string[]>;
   /** Proxy each account connects through, by account. */
   proxies: Record<string, StoredProxy>;
+  /** Proxy for every account that has none of its own; null to use the computer's connection. */
+  defaultProxy: StoredProxy | null;
   /** Browser data folders to delete at the next start, once nothing has them open. */
   erase: string[];
 }
@@ -32,6 +34,7 @@ const DEFAULTS: StateFile = {
   trayHintShown: false,
   mediaAllowed: {},
   proxies: {},
+  defaultProxy: null,
   erase: [],
 };
 
