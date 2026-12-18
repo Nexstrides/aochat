@@ -1,6 +1,6 @@
-import { parseProxy, PROXY_TYPES, type ProxyInfo, type ProxySettings, type ProxyType } from '@aochat/shared';
+import { DEFAULT_PROXY_ID, parseProxy, PROXY_TYPES, type ProxyInfo, type ProxySettings, type ProxyType } from '@aochat/shared';
 import { Loader2, Route } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { desktop } from '../lib/desktop';
 
 /** What is typed in the proxy fields, before it is checked. */
@@ -14,6 +14,9 @@ export interface ProxyDraft {
 export const EMPTY_PROXY: ProxyDraft = { type: 'http', address: '', username: '', password: '' };
 
 const fromInfo = (p: ProxyInfo): ProxyDraft => ({ type: p.type, address: `${p.host}:${p.port}`, username: p.username, password: '' });
+
+/** "HTTP proxy.example.com:8080" */
+export const describeProxy = (p: ProxyInfo) => `${PROXY_TYPES[p.type]} ${p.host}:${p.port}`;
 
 /** The settings to use, or null while the address is not complete. An empty password keeps a saved one. */
 export function readDraft(draft: ProxyDraft, hasSaved = false): ProxySettings | null {
@@ -35,7 +38,8 @@ const field =
   'mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/30';
 const label = 'block text-sm font-medium text-ink-soft';
 
-export function ProxyFields({ draft, onChange, accountId = null, hasSaved = false }: { draft: ProxyDraft; onChange: (d: ProxyDraft) => void; accountId?: string | null; hasSaved?: boolean }) {
+/** The proxy fields and the "Check proxy" button. A saved password comes from savedFor: an account's id, or DEFAULT_PROXY_ID. */
+export function ProxyFields({ draft, onChange, savedFor = null, hasSaved = false }: { draft: ProxyDraft; onChange: (d: ProxyDraft) => void; savedFor?: string | null; hasSaved?: boolean }) {
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const settings = readDraft(draft, hasSaved);
@@ -47,7 +51,7 @@ export function ProxyFields({ draft, onChange, accountId = null, hasSaved = fals
   const check = async () => {
     setChecking(true);
     setResult(null);
-    const r = await desktop!.web.checkProxy(settings!, accountId).catch(() => ({ error: 'The check did not finish. Please try again.' }));
+    const r = await desktop!.web.checkProxy(settings!, savedFor).catch(() => ({ error: 'The check did not finish. Please try again.' }));
     setChecking(false);
     const place = r.error === undefined ? country(r.country) : null;
     setResult(r.error === undefined ? { ok: true, text: `It works. Apps will see the address ${r.ip}${place ? ` (${place})` : ''}.` } : { ok: false, text: r.error });
@@ -124,43 +128,50 @@ export function ProxyFields({ draft, onChange, accountId = null, hasSaved = fals
   );
 }
 
-/** The proxy of one account, in its settings. */
-export function AccountProxy({ accountId }: { accountId: string }) {
-  const [saved, setSaved] = useState<ProxyInfo | null>(null);
+/** A saved proxy: one line on what is in use, and a form to change or remove it. */
+function SavedProxy({
+  title,
+  status,
+  saved,
+  savedFor,
+  startLabel,
+  removeLabel,
+  onSave,
+}: {
+  title: string;
+  status: string;
+  saved: ProxyInfo | null;
+  savedFor: string;
+  startLabel: string;
+  removeLabel: string;
+  onSave: (proxy: ProxySettings | null) => Promise<string | null>;
+}) {
   const [draft, setDraft] = useState<ProxyDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void desktop!.web.proxies().then((all) => setSaved(all[accountId] ?? null));
-  }, [accountId]);
-
   const apply = async (proxy: ProxySettings | null) => {
     setBusy(true);
-    const problem = await desktop!.web.setProxy(accountId, proxy).catch(() => 'The proxy could not be saved. Please try again.');
-    const all = await desktop!.web.proxies().catch(() => null);
+    const problem = await onSave(proxy).catch(() => 'The proxy could not be saved. Please try again.');
     setBusy(false);
     setError(problem);
-    if (all) setSaved(all[accountId] ?? null);
     if (!problem) setDraft(null);
   };
   const settings = draft && readDraft(draft, saved?.hasPassword);
 
   return (
-    <section className="mt-4 rounded-lg border border-line px-3 py-2.5" aria-label="Proxy">
+    <section className="mt-4 rounded-lg border border-line px-3 py-2.5" aria-label={title}>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-ink">Proxy</div>
-          <div className="truncate text-xs text-ink-muted">
-            {saved ? `Connects only through ${PROXY_TYPES[saved.type]} ${saved.host}:${saved.port}` : 'Uses the normal connection of this computer.'}
-          </div>
+          <div className="text-sm font-medium text-ink">{title}</div>
+          <div className="text-xs text-ink-muted">{status}</div>
         </div>
         {!draft && (
           <button
             onClick={() => setDraft(saved ? fromInfo(saved) : EMPTY_PROXY)}
             className="flex shrink-0 items-center gap-1.5 rounded-lg border border-line-strong px-3 py-1.5 text-sm font-medium text-ink hover:bg-hover"
           >
-            <Route size={14} /> {saved ? 'Change' : 'Use a proxy'}
+            <Route size={14} /> {startLabel}
           </button>
         )}
       </div>
@@ -172,7 +183,7 @@ export function AccountProxy({ accountId }: { accountId: string }) {
             if (settings) void apply(settings);
           }}
         >
-          <ProxyFields draft={draft} onChange={setDraft} accountId={accountId} hasSaved={saved?.hasPassword} />
+          <ProxyFields draft={draft} onChange={setDraft} savedFor={savedFor} hasSaved={saved?.hasPassword} />
           {error && (
             <p role="alert" className="mt-2 text-sm text-danger">
               {error}
@@ -181,7 +192,7 @@ export function AccountProxy({ accountId }: { accountId: string }) {
           <div className="mt-3 flex justify-end gap-2 border-t border-line pt-3">
             {saved && (
               <button type="button" disabled={busy} onClick={() => void apply(null)} className="mr-auto rounded-lg px-3 py-1.5 text-sm font-medium text-danger hover:bg-danger-soft">
-                Stop using it
+                {removeLabel}
               </button>
             )}
             <button type="button" disabled={busy} onClick={() => setDraft(null)} className="rounded-lg px-3 py-1.5 text-sm hover:bg-hover">
@@ -198,5 +209,82 @@ export function AccountProxy({ accountId }: { accountId: string }) {
         </form>
       )}
     </section>
+  );
+}
+
+/** The proxy every account without its own uses, or null. Null too while it is being read. */
+export function useDefaultProxy(): [ProxyInfo | null, () => Promise<void>] {
+  const [proxy, setProxy] = useState<ProxyInfo | null>(null);
+  const reload = useCallback(async () => {
+    if (desktop) setProxy(await desktop.web.defaultProxy().catch(() => null));
+  }, []);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return [proxy, reload];
+}
+
+/** The proxy of one account, in its settings. */
+export function AccountProxy({ accountId }: { accountId: string }) {
+  const [saved, setSaved] = useState<ProxyInfo | null>(null);
+  const [fallback, reloadDefault] = useDefaultProxy();
+
+  const reload = useCallback(async () => {
+    const all = await desktop!.web.proxies().catch(() => null);
+    if (all) setSaved(all[accountId] ?? null);
+  }, [accountId]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  return (
+    <SavedProxy
+      title="Proxy"
+      status={
+        saved
+          ? `Connects only through ${describeProxy(saved)}.`
+          : fallback
+            ? `Connects only through the default proxy, ${describeProxy(fallback)}. Change it in Settings, under Proxy.`
+            : 'Uses the normal connection of this computer.'
+      }
+      saved={saved}
+      savedFor={accountId}
+      startLabel={saved ? 'Change' : fallback ? 'Use its own proxy' : 'Use a proxy'}
+      removeLabel={fallback ? 'Use the default proxy' : 'Stop using it'}
+      onSave={async (proxy) => {
+        const problem = await desktop!.web.setProxy(accountId, proxy);
+        await Promise.all([reload(), reloadDefault()]);
+        return problem;
+      }}
+    />
+  );
+}
+
+/** The default proxy, in the app's settings. */
+export function DefaultProxy() {
+  const [saved, reload] = useDefaultProxy();
+  return (
+    <div>
+      <p className="text-sm text-ink-soft">
+        Accounts you sign in to on the app&apos;s own page connect through this proxy, unless they have a proxy of their own in their settings. They connect only through it: if the proxy stops
+        working, they show an error and do not fall back to your own connection.
+      </p>
+      <SavedProxy
+        title="Default proxy"
+        status={saved ? `Accounts without their own proxy connect only through ${describeProxy(saved)}.` : 'Not set. Accounts without their own proxy use the normal connection of this computer.'}
+        saved={saved}
+        savedFor={DEFAULT_PROXY_ID}
+        startLabel={saved ? 'Change' : 'Set a default proxy'}
+        removeLabel="Stop using it"
+        onSave={async (proxy) => {
+          const problem = await desktop!.web.setDefaultProxy(proxy);
+          await reload();
+          return problem;
+        }}
+      />
+      <p className="mt-3 text-xs text-ink-muted">
+        Saving it opens those accounts again through the new proxy. Accounts connected through an app&apos;s API do not use it, and links that open in your normal browser do not either.
+      </p>
+    </div>
   );
 }

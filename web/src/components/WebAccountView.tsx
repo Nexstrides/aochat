@@ -97,8 +97,11 @@ export function WebAccountView({ account }: { account: AccountDTO }) {
           <PlatformGlyph platform={account.platform} size={18} />
         </span>
         <h1 className="ml-1 min-w-0 flex-1 truncate text-sm font-semibold text-ink">{account.displayName}</h1>
-        {running && state?.proxied && (
-          <span className="mr-1 flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-text" title="This account connects only through its proxy">
+        {running && state?.proxy && (
+          <span
+            className="mr-1 flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-text"
+            title={state.proxy === 'default' ? 'This account connects only through the default proxy' : 'This account connects only through its own proxy'}
+          >
             <Route size={12} /> Proxy
           </span>
         )}
@@ -146,12 +149,15 @@ export function WebAccountView({ account }: { account: AccountDTO }) {
             </button>
           </Notice>
         ) : state?.status === 'error' ? (
-          <Notice icon={<WifiOff size={36} />} title={`Could not open ${appName}`} text={`${state.error ?? ''} AOChat keeps trying${state.proxied ? ' and does not connect without the proxy' : ''}.`}>
+          <Notice icon={<WifiOff size={36} />} title={`Could not open ${appName}`} text={`${state.error ?? ''} AOChat keeps trying${state.proxy ? ' and does not connect without the proxy' : ''}.`}>
             <button className={button} onClick={() => command('reload')}>
               <RefreshCw size={15} /> Try now
             </button>
-            {state.proxied && (
-              <button className={button} onClick={() => setDialog({ type: 'account', accountId: account.id })}>
+            {state.proxy && (
+              <button
+                className={button}
+                onClick={() => setDialog(state.proxy === 'default' ? { type: 'settings', tab: 'proxy' } : { type: 'account', accountId: account.id })}
+              >
                 <Settings2 size={15} /> Proxy settings
               </button>
             )}

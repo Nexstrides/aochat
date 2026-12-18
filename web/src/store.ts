@@ -42,7 +42,7 @@ export type Dialog =
   /** In the desktop app, accounts sign in through the browser unless a platform is given here. */
   | { type: 'addAccount'; platform?: Platform }
   | { type: 'account'; accountId: string }
-  | { type: 'settings'; tab?: 'appearance' | 'notifications' | 'desktop' | 'shortcuts' }
+  | { type: 'settings'; tab?: 'appearance' | 'notifications' | 'proxy' | 'desktop' | 'shortcuts' }
   | { type: 'profile' }
   | null;
 

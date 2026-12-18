@@ -1,6 +1,6 @@
 import { app, net, safeStorage, session, type AuthInfo, type Session } from 'electron';
-import { isProxyHost, PROXY_TYPES, type ProxyCheck, type ProxyInfo, type ProxySettings } from '@aochat/shared';
-import { proxyErrorText } from './policy';
+import { DEFAULT_PROXY_ID, isProxyHost, PROXY_TYPES, type ProxyCheck, type ProxyInfo, type ProxySettings, type ProxySource } from '@aochat/shared';
+import { proxyErrorText, sharedLogin } from './policy';
 import { SocksRelay } from './socksRelay';
 import type { DesktopState, StoredProxy } from './state';
 
@@ -43,7 +43,13 @@ function answer(route: Route, auth: AuthInfo): [string, string] | null {
 
 const refused = (route: Route) => route.rejected || Boolean(route.relay?.rejected);
 
-/** The proxy of each account: saved, applied to its browser session, and signed in to. */
+const info = ({ type, host, port, username, password }: StoredProxy): ProxyInfo => ({ type, host, port, username, hasPassword: Boolean(password) });
+
+/**
+ * The proxy of each account: saved, applied to its browser session, and signed in to.
+ * An account connects through its own proxy, or else through the default proxy, or else,
+ * when there is neither, through the computer's own connection.
+ */
 export class AccountProxies {
   private readonly routes = new Map<string, { ses: Session; route: Route }>();
   /** The last change of each account's session, so that changes happen one after the other. */
@@ -52,47 +58,86 @@ export class AccountProxies {
   constructor(private readonly store: DesktopState) {
     app.on('login', (event, contents, details, auth, callback) => {
       const asking = [...this.routes.values()].filter(({ ses, route }) => (contents ? contents.session === ses : answer(route, auth)));
-      // Some requests do not say which page they belong to. Never guess between accounts.
-      const route = asking.length === 1 ? asking[0]!.route : undefined;
-      const login = route && answer(route, auth);
+      // Some requests do not say which page they belong to. Never guess between accounts:
+      // answer only when all of them would answer the same, as on the default proxy.
+      const login = sharedLogin(asking.map(({ route }) => answer(route, auth)));
       if (!login) return;
       // Asked again for the same request: the answer was wrong.
-      route.rejected = !details.firstAuthAttempt;
-      if (route.rejected) return;
+      for (const { route } of asking) route.rejected = !details.firstAuthAttempt;
+      if (!details.firstAuthAttempt) return;
       event.preventDefault();
       callback(...login);
     });
   }
 
-  has(accountId: string): boolean {
+  /** The account has a proxy of its own. */
+  hasOwn(accountId: string): boolean {
     return accountId in this.store.data.proxies;
   }
 
-  list(): Record<string, ProxyInfo> {
-    return Object.fromEntries(
-      Object.entries(this.store.data.proxies).map(([id, { type, host, port, username, password }]) => [id, { type, host, port, username, hasPassword: Boolean(password) }]),
-    );
+  /** Which proxy the account connects through, or null for the computer's connection. */
+  source(accountId: string): ProxySource | null {
+    if (this.hasOwn(accountId)) return 'account';
+    return this.store.data.defaultProxy ? 'default' : null;
   }
 
-  /** Save the proxy of an account. Answers with what is wrong, or null. */
+  /** The account connects only through a proxy, its own or the default one. */
+  uses(accountId: string): boolean {
+    return this.source(accountId) !== null;
+  }
+
+  private effective(accountId: string): StoredProxy | null {
+    return this.store.data.proxies[accountId] ?? this.store.data.defaultProxy;
+  }
+
+  list(): Record<string, ProxyInfo> {
+    return Object.fromEntries(Object.entries(this.store.data.proxies).map(([id, stored]) => [id, info(stored)]));
+  }
+
+  defaultInfo(): ProxyInfo | null {
+    return this.store.data.defaultProxy && info(this.store.data.defaultProxy);
+  }
+
+  /** Save the proxy of an account, or remove it with null. Answers with what is wrong, or null. */
   save(accountId: string, input: unknown): string | null {
     const before = this.store.data.proxies[accountId];
-    if (input === null) {
-      if (!before) return null;
-      delete this.store.data.proxies[accountId];
-    } else {
-      const proxy = this.read(input, accountId);
+    if (input === null && !before) return null;
+    const problem = this.write(input, accountId, (stored) => {
+      if (stored) this.store.data.proxies[accountId] = stored;
+      else delete this.store.data.proxies[accountId];
+    });
+    if (problem) return problem;
+    this.close(accountId);
+    return null;
+  }
+
+  /**
+   * Save the default proxy, or remove it with null. Answers with what is wrong, or null.
+   * Accounts without a proxy of their own use it once they apply their proxy again.
+   */
+  saveDefault(input: unknown): string | null {
+    if (input === null && !this.store.data.defaultProxy) return null;
+    const problem = this.write(input, DEFAULT_PROXY_ID, (stored) => (this.store.data.defaultProxy = stored));
+    if (problem) return problem;
+    for (const accountId of [...this.routes.keys()]) if (!this.hasOwn(accountId)) this.close(accountId);
+    return null;
+  }
+
+  /** Check, encrypt and write one proxy; put everything back when writing fails. */
+  private write(input: unknown, owner: string, put: (stored: StoredProxy | null) => void): string | null {
+    const before = owner === DEFAULT_PROXY_ID ? this.store.data.defaultProxy : (this.store.data.proxies[owner] ?? null);
+    let stored: StoredProxy | null = null;
+    if (input !== null) {
+      const proxy = this.read(input, owner);
       if (typeof proxy === 'string') return proxy;
       if (proxy.password && !safeStorage.isEncryptionAvailable()) return 'This computer cannot store the password safely, so the proxy was not saved.';
-      const password = proxy.password && safeStorage.encryptString(proxy.password).toString('base64');
-      this.store.data.proxies[accountId] = { ...proxy, password };
+      stored = { ...proxy, password: proxy.password && safeStorage.encryptString(proxy.password).toString('base64') };
     }
+    put(stored);
     if (!this.store.save()) {
-      if (before) this.store.data.proxies[accountId] = before;
-      else delete this.store.data.proxies[accountId];
+      put(before);
       return 'The proxy could not be saved on this computer, so nothing was changed.';
     }
-    this.close(accountId);
     return null;
   }
 
@@ -100,7 +145,7 @@ export class AccountProxies {
   apply(ses: Session, accountId: string): Promise<void> {
     const before = this.changes.get(accountId);
     // Without a proxy now or before, the session already is as it should be.
-    if (!before && !this.has(accountId)) return Promise.resolve();
+    if (!before && !this.uses(accountId)) return Promise.resolve();
     const change = (before ?? Promise.resolve()).catch(() => undefined).then(() => this.applyNow(ses, accountId));
     this.changes.set(accountId, change);
     return change;
@@ -108,10 +153,10 @@ export class AccountProxies {
 
   private async applyNow(ses: Session, accountId: string): Promise<void> {
     if (this.routes.get(accountId)?.ses === ses) return;
-    const stored = this.store.data.proxies[accountId];
+    const stored = this.effective(accountId);
     if (!stored) return ses.setProxy({ mode: 'system' });
     const route = await openRoute(ses, { ...stored, password: this.reveal(stored) });
-    if (this.store.data.proxies[accountId] !== stored) {
+    if (this.effective(accountId) !== stored) {
       // Changed in the meantime.
       route.relay?.close();
       return this.applyNow(ses, accountId);
@@ -127,8 +172,8 @@ export class AccountProxies {
   }
 
   /** Ask a website which address it sees when called through the proxy. */
-  async check(input: unknown, accountId: string | null): Promise<ProxyCheck> {
-    const proxy = this.read(input, accountId);
+  async check(input: unknown, savedFor: string | null): Promise<ProxyCheck> {
+    const proxy = this.read(input, savedFor);
     if (typeof proxy === 'string') return { error: proxy };
     // Lives in memory only and knows nothing about any account.
     const ses = session.fromPartition('proxy-check');
@@ -177,14 +222,17 @@ export class AccountProxies {
     }
   }
 
-  /** Checked settings with the password filled in, or what is wrong with them. */
-  private read(input: unknown, accountId: string | null): Proxy | string {
+  /**
+   * Checked settings with the password filled in, or what is wrong with them. A password left out
+   * comes from the saved proxy of the account with that id, or of the default proxy.
+   */
+  private read(input: unknown, savedFor: string | null): Proxy | string {
     const p = input as Partial<Record<keyof ProxySettings, unknown>> | null;
     if (typeof p?.type !== 'string' || !Object.hasOwn(PROXY_TYPES, p.type)) return 'Choose the type of proxy.';
     if (typeof p.host !== 'string' || !isProxyHost(p.host)) return 'Enter the address of the proxy.';
     if (!Number.isInteger(p.port) || Number(p.port) < 1 || Number(p.port) > 65535) return 'Enter the port of the proxy.';
     const username = typeof p.username === 'string' ? p.username.slice(0, 255) : '';
-    const saved = accountId ? this.store.data.proxies[accountId] : undefined;
+    const saved = savedFor === DEFAULT_PROXY_ID ? this.store.data.defaultProxy : savedFor ? this.store.data.proxies[savedFor] : undefined;
     const password = typeof p.password === 'string' ? p.password.slice(0, 255) : saved ? this.reveal(saved) : '';
     return { type: p.type as Proxy['type'], host: p.host, port: Number(p.port), username, password: username ? password : '' };
   }
