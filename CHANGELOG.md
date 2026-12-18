@@ -2,7 +2,7 @@
 
 The website's versions page and the release notes are made from this file. Add a section for each version before you raise `version` in `desktop/package.json`. Changes not released yet are listed under "Unreleased": rename that heading to the new version when you release it.
 
-## Unreleased
+## 0.4.0
 
 - A default proxy for the whole app, in Settings, under Proxy. Every account without a proxy of its own connects through it, including new ones, and never without it. An account's own proxy still wins.
 - See which address each app uses, and whether a proxy hides yours, in Settings, under Proxy: check one app or all of them. An account's settings show it too.
