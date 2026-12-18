@@ -1,6 +1,6 @@
 import { app, net, safeStorage, session, type AuthInfo, type Session } from 'electron';
-import { DEFAULT_PROXY_ID, isProxyHost, PROXY_TYPES, type ProxyCheck, type ProxyInfo, type ProxySettings, type ProxySource } from '@aochat/shared';
-import { proxyErrorText, sharedLogin } from './policy';
+import { DEFAULT_PROXY_ID, isProxyHost, PROXY_TYPES, type AddressCheck, type ProxyCheck, type ProxyInfo, type ProxySettings, type ProxySource } from '@aochat/shared';
+import { proxyErrorText, readTrace, sharedLogin } from './policy';
 import { SocksRelay } from './socksRelay';
 import type { DesktopState, StoredProxy } from './state';
 
@@ -42,6 +42,42 @@ function answer(route: Route, auth: AuthInfo): [string, string] | null {
 }
 
 const refused = (route: Route) => route.rejected || Boolean(route.relay?.rejected);
+
+/**
+ * Open the check page through a session, without cookies, and answer with its text. A proxy that
+ * asks for a sign-in gets the route's user name and password once; anything else that asks gets nothing.
+ */
+function askCheckPage(ses: Session, route: Route | null): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const request = net.request({ url: CHECK_URL, session: ses, credentials: 'omit', cache: 'no-store' });
+    const timer = setTimeout(() => request.abort(), CHECK_TIMEOUT_MS);
+    const fail = (err?: Error) => {
+      clearTimeout(timer);
+      reject(err ?? new Error('The request was given up'));
+    };
+    let asked = false;
+    request.on('login', (auth, callback) => {
+      const login = route && answer(route, auth);
+      if (login && !asked) {
+        asked = true;
+        return callback(...login);
+      }
+      if (route && auth.isProxy) route.rejected = true;
+      request.abort();
+    });
+    request.on('abort', () => fail());
+    request.on('error', fail);
+    request.on('response', (response) => {
+      let body = '';
+      response.on('data', (chunk) => (body = (body + String(chunk)).slice(0, 10_000)));
+      response.on('end', () => {
+        clearTimeout(timer);
+        resolve(body);
+      });
+    });
+    request.end();
+  });
+}
 
 const info = ({ type, host, port, username, password }: StoredProxy): ProxyInfo => ({ type, host, port, username, hasPassword: Boolean(password) });
 
@@ -183,42 +219,56 @@ export class AccountProxies {
       await ses.closeAllConnections();
       await ses.clearAuthCache();
       const opened = (route = await openRoute(ses, proxy));
-      const text = await new Promise<string>((resolve, reject) => {
-        const request = net.request({ url: CHECK_URL, session: ses, credentials: 'omit', cache: 'no-store' });
-        const timer = setTimeout(() => request.abort(), CHECK_TIMEOUT_MS);
-        const fail = (err?: Error) => {
-          clearTimeout(timer);
-          reject(err ?? new Error('The request was given up'));
-        };
-        let asked = false;
-        request.on('login', (auth, callback) => {
-          const login = answer(opened, auth);
-          if (login && !asked) {
-            asked = true;
-            return callback(...login);
-          }
-          opened.rejected = true;
-          request.abort();
-        });
-        request.on('abort', () => fail());
-        request.on('error', fail);
-        request.on('response', (response) => {
-          let body = '';
-          response.on('data', (chunk) => (body = (body + String(chunk)).slice(0, 10_000)));
-          response.on('end', () => {
-            clearTimeout(timer);
-            resolve(body);
-          });
-        });
-        request.end();
-      });
-      const ip = /^ip=([0-9a-f.:]+)$/im.exec(text)?.[1];
+      const { ip, country } = readTrace(await askCheckPage(ses, opened));
       if (!ip) return { error: refused(opened) ? proxyErrorText(-127, true)! : 'The proxy answered, but did not open the test page.' };
-      return { ip, country: /^loc=([A-Z]{2})$/m.exec(text)?.[1] ?? null };
+      return { ip, country };
     } catch {
       return { error: proxyErrorText(-130, Boolean(route && refused(route)))! };
     } finally {
       route?.relay?.close();
+    }
+  }
+
+  /**
+   * Ask the check page which address an account's pages connect from, through its own session and
+   * so through exactly their route. With a proxy, nothing is sent unless that proxy is in place.
+   */
+  async checkAccount(ses: Session, accountId: string): Promise<AddressCheck> {
+    const via = this.source(accountId) ?? 'direct';
+    const result = (found: { ip?: string | null; country?: string | null; error?: string; proxyDown?: boolean }): AddressCheck => ({
+      accountId,
+      at: Date.now(),
+      via,
+      ip: found.ip ?? null,
+      country: found.country ?? null,
+      error: found.error ?? null,
+      proxyDown: found.proxyDown ?? false,
+    });
+    let route: Route | null = null;
+    // Put the account's current route in place first: the session may still have an older one.
+    const applied = await this.apply(ses, accountId).then(
+      () => true,
+      () => false,
+    );
+    if (via === 'direct' && (!applied || this.source(accountId) !== null)) {
+      return result({ error: 'The connection changed during the check. Try again in a moment.' });
+    }
+    if (via !== 'direct') {
+      const entry = this.routes.get(accountId);
+      // Without its proxy in place the session might connect directly, so it does not ask at all.
+      if (!entry || entry.ses !== ses || this.source(accountId) !== via || /DIRECT/i.test(await ses.resolveProxy(CHECK_URL))) {
+        return result({ error: 'The proxy is not in place yet, so nothing was sent. Try again in a moment.' });
+      }
+      route = entry.route;
+    }
+    try {
+      const { ip, country } = readTrace(await askCheckPage(ses, route));
+      if (ip) return result({ ip, country });
+      if (route && refused(route)) return result({ error: proxyErrorText(-127, true)!, proxyDown: true });
+      return result({ error: route ? 'The proxy answered, but did not open the check page.' : 'The check page gave no address.' });
+    } catch {
+      if (route) return result({ error: proxyErrorText(-130, refused(route))!, proxyDown: true });
+      return result({ error: 'The check page could not be reached. Check the internet connection of this computer.' });
     }
   }
 

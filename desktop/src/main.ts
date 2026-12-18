@@ -232,6 +232,7 @@ function registerIpc(): void {
   handle('desktop:set-proxy', (id: string, proxy: unknown) => views?.setProxy(id, proxy) ?? null);
   handle('desktop:default-proxy', () => proxies.defaultInfo());
   handle('desktop:set-default-proxy', (proxy: unknown) => views?.setDefaultProxy(proxy) ?? null);
+  handle('desktop:check-address', (id: unknown) => views?.checkAddress(id) ?? null);
   handle('desktop:check-proxy', (proxy: unknown, id: string | null) => proxies.check(proxy, id === DEFAULT_PROXY_ID || isAccountId(id) ? id : null));
   on('desktop:web-quiet', (quiet: boolean) => views?.setQuiet(Boolean(quiet)));
 

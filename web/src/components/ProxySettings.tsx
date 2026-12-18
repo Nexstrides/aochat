@@ -2,6 +2,7 @@ import { DEFAULT_PROXY_ID, parseProxy, PROXY_TYPES, type ProxyInfo, type ProxySe
 import { Loader2, Route } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { desktop } from '../lib/desktop';
+import { useApp } from '../store';
 
 /** What is typed in the proxy fields, before it is checked. */
 export interface ProxyDraft {
@@ -26,7 +27,8 @@ export function readDraft(draft: ProxyDraft, hasSaved = false): ProxySettings | 
   return { ...parsed, username: draft.username.trim(), password: draft.password || (hasSaved ? null : '') };
 }
 
-const country = (code: string | null) => {
+/** The English name of a two-letter country code. */
+export const countryName = (code: string | null) => {
   try {
     return code && new Intl.DisplayNames(['en'], { type: 'region' }).of(code);
   } catch {
@@ -53,7 +55,7 @@ export function ProxyFields({ draft, onChange, savedFor = null, hasSaved = false
     setResult(null);
     const r = await desktop!.web.checkProxy(settings!, savedFor).catch(() => ({ error: 'The check did not finish. Please try again.' }));
     setChecking(false);
-    const place = r.error === undefined ? country(r.country) : null;
+    const place = r.error === undefined ? countryName(r.country) : null;
     setResult(r.error === undefined ? { ok: true, text: `It works. Apps will see the address ${r.ip}${place ? ` (${place})` : ''}.` } : { ok: false, text: r.error });
   };
 
@@ -253,6 +255,7 @@ export function AccountProxy({ accountId }: { accountId: string }) {
       removeLabel={fallback ? 'Use the default proxy' : 'Stop using it'}
       onSave={async (proxy) => {
         const problem = await desktop!.web.setProxy(accountId, proxy);
+        if (!problem) useApp.getState().forgetAddresses([accountId]);
         await Promise.all([reload(), reloadDefault()]);
         return problem;
       }}
@@ -278,6 +281,8 @@ export function DefaultProxy() {
         removeLabel="Stop using it"
         onSave={async (proxy) => {
           const problem = await desktop!.web.setDefaultProxy(proxy);
+          // Every account without its own proxy may connect differently now.
+          if (!problem) useApp.getState().forgetAddresses();
           await reload();
           return problem;
         }}

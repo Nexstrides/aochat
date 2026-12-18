@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserUserAgent, canOpenExternally, decideWindowOpen, isAccountId, isAppPage, needsRealIdentity, parseTitle, sharedLogin } from '../src/policy';
+import { browserUserAgent, canOpenExternally, decideWindowOpen, isAccountId, isAppPage, needsRealIdentity, parseTitle, readTrace, sharedLogin } from '../src/policy';
 
 describe('unread counts from page titles', () => {
   it.each([
@@ -110,5 +110,23 @@ describe('answering a proxy that does not say which account it asks for', () => 
   it('does not answer for nobody', () => {
     expect(sharedLogin([])).toBeNull();
     expect(sharedLogin([null])).toBeNull();
+  });
+});
+
+describe('reading the answer of the address check page', () => {
+  it('finds the address and the country', () => {
+    const text = 'fl=1f1\nh=www.cloudflare.com\nip=203.0.113.7\nts=1797574828.1\nvisit_scheme=https\nloc=DE\ntls=TLSv1.3\n';
+    expect(readTrace(text)).toEqual({ ip: '203.0.113.7', country: 'DE' });
+    expect(readTrace('ip=2001:db8::1\nloc=US')).toEqual({ ip: '2001:db8::1', country: 'US' });
+  });
+
+  it('gives no address for a page that is not the check page', () => {
+    expect(readTrace('<html><body>Proxy login</body></html>')).toEqual({ ip: null, country: null });
+    expect(readTrace('ip=<script>\nloc=DE')).toEqual({ ip: null, country: null });
+    expect(readTrace('')).toEqual({ ip: null, country: null });
+  });
+
+  it('leaves out a country it cannot name', () => {
+    expect(readTrace('ip=198.51.100.2\nloc=T1')).toEqual({ ip: '198.51.100.2', country: null });
   });
 });

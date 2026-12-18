@@ -70,6 +70,12 @@ Browser sign-in accounts can connect through an HTTP, HTTPS or SOCKS5 proxy, wit
 - An account connects only through its proxy, its own or the default one. If the proxy is down, the account shows an error and does not fall back to your own address. Calls cannot reveal your address either, though they may not work.
 - Accounts without a proxy, when no default proxy is set, use the connection of the computer, including a proxy set in Windows. Calls go past that Windows proxy, so an app can still see your own address; only a proxy set in AOChat prevents this.
 - Links that open in your normal browser do not use the proxy.
+- **Check the address each app uses:** **Settings → Proxy** lists every browser sign-in account with the address and country apps see, and when it was last checked. Use **Check** for one app, **Check all** for every app, or **Address apps see** in an account's settings. The check opens cloudflare.com's address page through the account's own connection, without its cookies. For an account with a proxy, nothing is sent unless that proxy is in place, so a check never shows or uses your own address instead.
+  - **Hidden by its own proxy** or **by the default proxy**: apps see the proxy's address.
+  - **Not hidden**: the account has no proxy, so apps see the address of this computer's connection.
+  - **Same as your own address**: the account goes through a proxy, but apps see the same address as accounts without one, so the proxy hides nothing.
+  - **Proxy not working**: the account has no connection at all, and does not fall back to your own.
+  - AOChat checks only when you ask, and keeps the results only while it is running. Saving a proxy clears the results it changes.
 - Choose a proxy you trust that keeps the same address, ideally in the country you normally use the app from. Apps may ask you to sign in again when the address jumps around, and shared or free proxies often have a worse reputation than your own connection.
 
 ### If you get no notifications
