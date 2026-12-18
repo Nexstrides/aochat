@@ -5,6 +5,7 @@ The website's versions page and the release notes are made from this file. Add a
 ## Unreleased
 
 - A default proxy for the whole app, in Settings, under Proxy. Every account without a proxy of its own connects through it, including new ones, and never without it. An account's own proxy still wins.
+- Drag the accounts in the sidebar into the order you like. Without a mouse, press Ctrl+↑ or Ctrl+↓ on a selected icon, or use Move up and Move down in the account's settings. The order is kept.
 
 ## 0.3.1
 

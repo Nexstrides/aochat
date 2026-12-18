@@ -36,6 +36,8 @@ export interface AccountRow {
   credentials: string;
   status: AccountStatus;
   status_message: string | null;
+  /** Place in the sidebar: lowest first. */
+  position: number;
   created_at: number;
   updated_at: number;
 }
@@ -161,7 +163,7 @@ export class Store {
 
   listAccounts(userId: string): AccountDTO[] {
     const rows = this.db
-      .prepare(`SELECT * FROM accounts WHERE user_id = ? ORDER BY created_at ASC`)
+      .prepare(`SELECT * FROM accounts WHERE user_id = ? ORDER BY position ASC, created_at ASC, id ASC`)
       .all(userId) as AccountRow[];
     return rows.map((r) => this.accountToDTO(r));
   }
@@ -206,8 +208,9 @@ export class Store {
     this.db
       .prepare(
         `INSERT INTO accounts (id, user_id, platform, kind, web_url, external_id, profile_name, username, credentials,
-           status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'connecting', ?, ?)`,
+           status, position, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'connecting',
+           (SELECT COALESCE(MAX(position), -1) + 1 FROM accounts WHERE user_id = ?), ?, ?)`,
       )
       .run(
         id,
@@ -219,10 +222,27 @@ export class Store {
         input.profileName,
         input.username ?? null,
         this.box.encrypt(input.credentials),
+        input.userId,
         now,
         now,
       );
     return this.getAccountRow(id)!;
+  }
+
+  /**
+   * Put a user's accounts in the given order. Ids that are not theirs are left out; their
+   * accounts missing from the list keep their order and come after the others.
+   * Answers with the ids in their new order.
+   */
+  reorderAccounts(userId: string, ids: readonly string[]): string[] {
+    const current = (this.db.prepare(`SELECT id FROM accounts WHERE user_id = ? ORDER BY position ASC, created_at ASC, id ASC`).all(userId) as Array<{ id: string }>).map((r) => r.id);
+    const owned = new Set(current);
+    const first = [...new Set(ids)].filter((id) => owned.has(id));
+    const named = new Set(first);
+    const order = [...first, ...current.filter((id) => !named.has(id))];
+    const update = this.db.prepare(`UPDATE accounts SET position = ? WHERE id = ? AND user_id = ?`);
+    this.db.transaction(() => order.forEach((id, i) => update.run(i, id, userId)))();
+    return order;
   }
 
   decryptCredentials(row: AccountRow): Record<string, unknown> {

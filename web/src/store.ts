@@ -19,6 +19,7 @@ import { create } from 'zustand';
 import { api, ApiError, authApi } from './lib/api';
 import { desktop } from './lib/desktop';
 import { isDnd, playChime, showDesktop } from './lib/notify';
+import { inOrder, moveTo } from './lib/order';
 import { connectSocket, type AppSocket } from './lib/socket';
 
 export interface MessagesState {
@@ -114,6 +115,10 @@ interface AppState {
   settleWebUnread(accountId: string): void;
   upsertAccount(account: AccountDTO): void;
   removeAccountLocal(id: string): void;
+  /** Move an account to a new place in the sidebar, counted from 0, and keep it there. */
+  moveAccount(id: string, index: number): Promise<void>;
+  /** Show the accounts in the order another window chose. */
+  applyAccountOrder(ids: string[]): void;
   saveSettings(settings: UserSettings): Promise<void>;
   toast(t: Omit<Toast, 'id'>): void;
   dismissToast(id: string): void;
@@ -198,6 +203,7 @@ export const useApp = create<AppState>()((set, get) => ({
     });
     socket.on('account:updated', (a) => get().upsertAccount(a));
     socket.on('account:removed', ({ id }) => get().removeAccountLocal(id));
+    socket.on('accounts:reordered', ({ ids }) => get().applyAccountOrder(ids));
     socket.on('chats:synced', () => void get().refreshChats());
     socket.on('chat:updated', (chat) => set((s) => ({ chats: { ...s.chats, [chat.id]: chat } })));
     socket.on('message:new', (e) => handleNewMessage(e));
@@ -466,6 +472,25 @@ export const useApp = create<AppState>()((set, get) => ({
       const accounts = idx >= 0 ? s.accounts.map((a) => (a.id === account.id ? account : a)) : [...s.accounts, account];
       return { accounts };
     });
+  },
+
+  async moveAccount(id, index) {
+    const before = get().accounts.map((a) => a.id);
+    const ids = moveTo(before, id, index);
+    if (ids.every((x, i) => x === before[i])) return;
+    // Show it at once; the server tells every other window.
+    get().applyAccountOrder(ids);
+    try {
+      await api.reorderAccounts(ids);
+    } catch (err) {
+      get().reportError(err);
+      // Show what the server has instead.
+      void api.accounts().then((a) => set({ accounts: a }), () => undefined);
+    }
+  },
+
+  applyAccountOrder(ids) {
+    set((s) => ({ accounts: inOrder(s.accounts, ids) }));
   },
 
   removeAccountLocal(id) {
