@@ -268,7 +268,7 @@
           </details>
           <details>
             <summary>What does AOChat keep on my PC?</summary>
-            <p>Your workspace profile and settings, the sign-ins for your apps, and the alerts shown in your inbox. It's all in the folder <code>%APPDATA%\AOChat</code>. Uninstalling leaves that folder in place, so delete it if you want to remove everything.</p>
+            <p>Your workspace profile and settings, the sign-ins for your apps, and the alerts shown in your inbox. It's all in the folder <code>%APPDATA%\AOChat</code>. Nothing in it is sent to us unless you upload your accounts with Sync, and then only encrypted. Uninstalling leaves that folder in place, so delete it if you want to remove everything.</p>
             <p>Cookies are encrypted with your Windows account. Some apps, such as Telegram and WhatsApp, keep their sign-in in other files that are not. Lock Windows when you step away, and turn on BitLocker or device encryption in case the PC is lost or stolen.</p>
           </details>
           <details>
@@ -278,6 +278,11 @@
           <details>
             <summary>Can an account use a proxy?</summary>
             <p>Yes, since version 0.3.0. Each account can have its own HTTP, HTTPS or SOCKS5 proxy. The account connects only through it: if the proxy stops working, you see an error, and the app never sees your own address. Since version 0.4.0, you can also set a default proxy for the whole app in <b>Settings</b>, under <b>Proxy</b>: every account without a proxy of its own connects through it. The same page shows which address each app uses, so you can check that the proxy hides yours.</p>
+          </details>
+          <details>
+            <summary>Can I move my accounts to another PC?</summary>
+            <p>Yes. Open <b>Settings</b>, then <b>Sync</b>, and create a sync account with your email and a strong sync password. Choose <b>Upload my accounts</b>, then sign in to sync on the other PC and choose <b>Restore on this computer</b>. Your apps stay signed in, though some may ask you to confirm the new PC. The first PC signs those accounts out the next time it runs and can reach the sync server.</p>
+            <p>Your accounts are encrypted on your PC with your sync password before they're uploaded, so our sync server can't read them, and neither can we. Keep the recovery code AOChat shows you: if you lose both it and your password, nobody can open what you uploaded. The server keeps your email, the encrypted package, your PCs' names and a log of sign-ins and transfers with their IP addresses, which is deleted after 90 days. <b>Delete synced data</b> in the same place removes your sync account and package.</p>
           </details>
           <details>
             <summary>An app doesn't show notifications. What can I do?</summary>
