@@ -10,19 +10,19 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.93.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "simple-icons": "^16.40.0",
+    "simple-icons": "^16.41.0",
     "socket.io-client": "4.8",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.2"
+    "vite": "^8.4.4"
   }
 }
