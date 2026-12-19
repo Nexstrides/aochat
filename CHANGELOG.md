@@ -2,7 +2,7 @@
 
 The website's versions page and the release notes are made from this file. Add a section for each version before you raise `version` in `desktop/package.json`. Changes not released yet are listed under "Unreleased": rename that heading to the new version when you release it.
 
-## Unreleased
+## 0.4.1
 
 - Fixed: AOChat 0.3.1 and 0.4.0 could not start, with the message "The AOChat server stopped while starting (code 1)". The installer was missing files that the WhatsApp connection needs.
 - If AOChat cannot start, its message now says why.
