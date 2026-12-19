@@ -163,5 +163,7 @@ jobs:
       - name: Back up
         run: |
           sudo systemctl start aochat-sync-backup.service
-          sudo ls -l /var/backups/aochat-sync/*/sync.db /var/backups/aochat-sync/*/packages
+          # Only the service's user can open the folder, so the check looks with sudo.
+          sudo find /var/backups/aochat-sync -printf '%M %u %s %p\n'
+          [ "$(sudo find /var/backups/aochat-sync -name sync.db | wc -l)" = 1 ]
           [ "$(sudo find /var/backups/aochat-sync -name '*.pkg' | wc -l)" = 1 ]
