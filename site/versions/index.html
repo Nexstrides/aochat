@@ -55,14 +55,28 @@
         <div class="versions">
           <!-- versions: deploy/build-site.mjs fills this in -->
           <article class="version version--latest">
-            <h2>AOChat 0.4.0 <span class="version__tag">Newest</span></h2>
+            <h2>AOChat 0.4.1 <span class="version__tag">Newest</span></h2>
+            <p class="version__meta">19 December 2026 · Windows 10 or later, 64-bit · 126&nbsp;MB</p>
+            <ul>
+              <li>Fixed: AOChat 0.3.1 and 0.4.0 could not start, with the message &quot;The AOChat server stopped while starting (code 1)&quot;. The installer was missing files that the WhatsApp connection needs.</li>
+              <li>If AOChat cannot start, its message now says why.</li>
+            </ul>
+            <a href="https://nexstrides.org/downloads/AOChat-Setup.exe" class="btn btn--primary">Download 0.4.1</a>
+            <details>
+              <summary>SHA-256 checksum</summary>
+              <code>0cfcb79fe8b18ca8fb728b6657e996096e200fa208c4a610401ffaf7533e5d42</code>
+            </details>
+          </article>
+
+          <article class="version">
+            <h2>AOChat 0.4.0</h2>
             <p class="version__meta">18 December 2026 · Windows 10 or later, 64-bit · 125&nbsp;MB</p>
             <ul>
               <li>A default proxy for the whole app, in Settings, under Proxy. Every account without a proxy of its own connects through it, including new ones, and never without it. An account's own proxy still wins.</li>
               <li>See which address each app uses, and whether a proxy hides yours, in Settings, under Proxy: check one app or all of them. An account's settings show it too.</li>
               <li>Drag the accounts in the sidebar into the order you like. Without a mouse, press Ctrl+↑ or Ctrl+↓ on a selected icon, or use Move up and Move down in the account's settings. The order is kept.</li>
             </ul>
-            <a href="https://nexstrides.org/downloads/AOChat-Setup.exe" class="btn btn--primary">Download 0.4.0</a>
+            <a href="https://github.com/Nexstrides/aochat/releases/download/v0.4.0/AOChat-Setup.exe" class="btn btn--ghost">Download 0.4.0</a>
             <details>
               <summary>SHA-256 checksum</summary>
               <code>391a0c722e3a2c84d225dcc057434d6f34a4e7b7583a00f496f55347cec81af7</code>
