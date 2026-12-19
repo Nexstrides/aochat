@@ -48,6 +48,8 @@ export function syncPasswordProblem(password: string): string | null {
 export interface SyncDevice {
   id: string;
   name: string;
+  /** The operating system, as Node.js names it (win32, darwin, linux). Shown to the server's admins. */
+  platform?: string;
 }
 
 export interface SyncPreloginRequest {
@@ -144,6 +146,7 @@ export type SyncErrorCode =
   | 'too-large'
   | 'full'
   | 'not-found'
+  | 'disabled'
   | 'unavailable';
 
 export interface SyncErrorBody {

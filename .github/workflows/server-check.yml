@@ -160,6 +160,32 @@ jobs:
           expect((await call('/')).status === 404, 'nothing else is served');
           JS
           node check.mjs
+      - name: Use the admin dashboard
+        run: |
+          # The step before used up nginx's sign-in allowance for this address.
+          sleep 35
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          out=$(sudo aochat-sync-admin add boss@example.com)
+          password=$(printf '%s\n' "$out" | sed -n 's/^Password, shown only now: //p')
+          [ -n "$password" ]
+          sudo aochat-sync-admin list | grep -q boss@example.com
+          jar=$(mktemp)
+          [ "$(code "$SYNC_URL/admin/")" = 303 ]
+          # A sign-in form posted from another site is refused.
+          [ "$(code -H 'Origin: https://evil.test' --data-urlencode email=boss@example.com --data-urlencode "password=$password" "$SYNC_URL/admin/login")" = 403 ]
+          [ "$(code -c "$jar" -H "Origin: $SYNC_URL" --data-urlencode email=boss@example.com --data-urlencode "password=$password" "$SYNC_URL/admin/login")" = 303 ]
+          curl -fsS -b "$jar" "$SYNC_URL/admin/" | grep -q check@example.com
+          curl -fsS -b "$jar" "$SYNC_URL/admin/activity?type=login-failed" | grep -q 'Sign-in failed'
+          curl -fsS -b "$jar" "$SYNC_URL/admin/activity.csv" | head -1 | grep -q '^time,type,event'
+          # The log has the address nginx saw, not one a visitor made up.
+          curl -fsS -b "$jar" "$SYNC_URL/admin/activity.csv?type=signup" | grep -q '"127.0.0.1"'
+          id=$(curl -fsS -b "$jar" "$SYNC_URL/admin/" | grep -o '/admin/users/[0-9a-f-]\{36\}' | head -1)
+          [ -n "$id" ]
+          # A form without the session's token is refused; with it, the account is turned off and that is logged.
+          [ "$(code -b "$jar" -H "Origin: $SYNC_URL" -d csrf=nope "$SYNC_URL$id/disable")" = 403 ]
+          csrf=$(curl -fsS -b "$jar" "$SYNC_URL$id/confirm/disable" | sed -n 's/.*name="csrf" value="\([^"]*\)".*/\1/p' | head -1)
+          [ "$(code -b "$jar" -H "Origin: $SYNC_URL" --data-urlencode "csrf=$csrf" "$SYNC_URL$id/disable")" = 303 ]
+          curl -fsS -b "$jar" "$SYNC_URL/admin/activity?type=admin-disable" | grep -q boss@example.com
       - name: Back up
         run: |
           sudo systemctl start aochat-sync-backup.service

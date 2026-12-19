@@ -17,7 +17,8 @@ import type { SyncConfig } from './config.js';
 import { decodeKey, hashKey, madeUpSalt, newToken, tokenHash, verifyKey, verifyNothing } from './keys.js';
 import { RateLimiter } from './limits.js';
 import { PackageDamaged, PackageIncomplete, PackageTooLarge, type PackageFiles } from './packages.js';
-import { activeDevice, claimOf, packageInfo, type SessionRow, type Store, type UserRow } from './store.js';
+import { adminRouter } from './admin.js';
+import { activeDevice, claimOf, packageInfo, type NewEvent, type SessionRow, type Store, type UserRow } from './store.js';
 
 export class HttpError extends Error {
   constructor(
@@ -64,6 +65,10 @@ const device = z.object({
     .string()
     .transform((s) => s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80))
     .pipe(z.string().min(1)),
+  platform: z
+    .string()
+    .regex(/^[a-z0-9]{1,16}$/)
+    .optional(),
 });
 
 function parse<T extends z.ZodType>(schema: T, data: unknown): z.output<T> {
@@ -109,29 +114,47 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
   const json = express.json({ limit: '16kb' });
   const api = express.Router();
 
+  /** Adds to the activity log, with the address the request came from. */
+  const log = (req: Request, event: NewEvent) => store.log({ ip: req.ip ?? null, ...event }, now());
+  const disabled = () => new HttpError(403, 'disabled', 'This sync account is turned off. To ask why, write to it@nexstrides.org.');
+
   const signedIn = (req: Request): Signed => {
     const header = req.get('authorization') ?? '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     const session = token ? store.session(tokenHash(token), now(), ttlMs) : undefined;
     const user = session ? store.user(session.user_id) : undefined;
     if (!session || !user) throw new HttpError(401, 'unauthorized', 'Please sign in to sync again.');
+    if (user.disabled_at !== null) throw disabled();
+    store.touchDevice(user.id, session.device_id, now());
     return { user, session, token };
   };
+  const deviceOf = (session: SessionRow): SyncDevice => ({ id: session.device_id, name: session.device_name });
 
-  /** Checks a key against a stored hash, counting wrong ones towards the lock. */
-  const check = async (user: UserRow | undefined, key: Buffer, which: 'auth_hash' | 'recovery_hash'): Promise<UserRow> => {
+  /** Checks a key against a stored hash, counting wrong ones towards the lock, and logs the result. */
+  const check = async (req: Request, user: UserRow | undefined, key: Buffer, which: 'auth_hash' | 'recovery_hash', dev: SyncDevice | null): Promise<UserRow> => {
+    const failed = which === 'auth_hash' ? 'login-failed' : 'recover-failed';
+    const wrong = () => new HttpError(401, 'wrong-password', which === 'auth_hash' ? 'Wrong email or password.' : 'Wrong email or recovery code.');
     if (!user) {
       await verifyNothing();
-      throw new HttpError(401, 'wrong-password', which === 'auth_hash' ? 'Wrong email or password.' : 'Wrong email or recovery code.');
+      // The email someone typed is kept only when it has an account.
+      log(req, { type: failed, device: dev, detail: 'No account with that email' });
+      throw wrong();
     }
     if (user.locked_until > now()) {
+      log(req, { type: failed, user, device: dev, detail: 'Locked after too many wrong tries' });
       throw new HttpError(429, 'rate-limited', 'Too many wrong tries. Please wait a while and try again.', { retryAfter: Math.ceil((user.locked_until - now()) / 1000) });
     }
     if (!(await verifyKey(key, user[which]))) {
       store.failed(user.id, now());
-      throw new HttpError(401, 'wrong-password', which === 'auth_hash' ? 'Wrong email or password.' : 'Wrong email or recovery code.');
+      log(req, { type: failed, user, device: dev, detail: which === 'auth_hash' ? 'Wrong password' : 'Wrong recovery code' });
+      throw wrong();
     }
     store.succeeded(user.id);
+    // Only someone who knows the password learns that the account is turned off.
+    if (user.disabled_at !== null) {
+      log(req, { type: failed, user, device: dev, detail: 'The account is turned off' });
+      throw disabled();
+    }
     return user;
   };
 
@@ -139,6 +162,7 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
     const { token, hash } = newToken();
     store.deleteExpiredSessions(now());
     store.createSession(user.id, hash, dev, viaRecovery, now(), ttlMs);
+    store.seeDevice(user.id, dev, now());
     return token;
   };
 
@@ -176,28 +200,32 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
     }
     const user = store.user(id)!;
     const answer: SyncSessionResponse = { token: startSession(user, body.device, false), wrappedKey: user.wrapped_key };
+    log(req, { type: 'signup', user, device: body.device });
     res.status(201).json(answer);
   });
 
   api.post('/login', json, async (req, res) => {
     limit(limits.login, `ip:${req.ip}`);
     const body = parse(z.object({ email, authKey: key(), device }), req.body);
-    const user = await check(store.userByEmail(body.email), body.authKey, 'auth_hash');
+    const user = await check(req, store.userByEmail(body.email), body.authKey, 'auth_hash', body.device);
     const answer: SyncSessionResponse = { token: startSession(user, body.device, false), wrappedKey: user.wrapped_key };
+    log(req, { type: 'login', user, device: body.device });
     res.json(answer);
   });
 
   api.post('/recover', json, async (req, res) => {
     limit(limits.recover, `ip:${req.ip}`);
     const body = parse(z.object({ email, authKey: key(), device }), req.body);
-    const user = await check(store.userByEmail(body.email), body.authKey, 'recovery_hash');
+    const user = await check(req, store.userByEmail(body.email), body.authKey, 'recovery_hash', body.device);
     const answer: SyncSessionResponse = { token: startSession(user, body.device, true), wrappedKey: user.recovery_key };
+    log(req, { type: 'recover', user, device: body.device });
     res.json(answer);
   });
 
   api.post('/logout', (req, res) => {
-    const { token } = signedIn(req);
+    const { user, session, token } = signedIn(req);
     store.deleteSession(tokenHash(token));
+    log(req, { type: 'logout', user, device: deviceOf(session) });
     res.status(204).end();
   });
 
@@ -206,12 +234,13 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
     const body = parse(z.object({ currentAuthKey: key().optional(), salt: key(SYNC_SALT_BYTES), kdf, authKey: key(), wrappedKey: wrapped }), req.body);
     if (body.currentAuthKey) {
       limit(limits.login, `ip:${req.ip}`);
-      await check(user, body.currentAuthKey, 'auth_hash');
+      await check(req, user, body.currentAuthKey, 'auth_hash', deviceOf(session));
     } else if (!(session.via_recovery === 1 && now() - session.created_at < RECOVERY_WINDOW_MS)) {
       throw new HttpError(401, 'wrong-password', 'Enter your current password.');
     }
     store.setPassword(user.id, { salt: body.salt.toString('base64'), kdf: body.kdf, authHash: await hashKey(body.authKey), wrappedKey: body.wrappedKey }, now());
     store.keepOnlySession(user.id, tokenHash(token));
+    log(req, { type: 'password', user, device: deviceOf(session), detail: body.currentAuthKey ? 'With the current password' : 'With the recovery code' });
     res.status(204).end();
   });
 
@@ -224,9 +253,10 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
   api.put('/package', async (req, res) => {
     const { user, session } = signedIn(req);
     limit(limits.upload, `user:${user.id}`);
-    const dev: SyncDevice = { id: session.device_id, name: session.device_name };
+    const dev = deviceOf(session);
     const active = activeDevice(user);
     if (active && active.id !== dev.id) {
+      log(req, { type: 'upload-refused', user, device: dev, detail: `The accounts are on ${active.name}` });
       throw new HttpError(409, 'moved', `Your accounts are on ${active.name} now. Restore them on this computer before uploading from it.`, { active });
     }
     const declared = req.get('content-length');
@@ -248,16 +278,19 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
       throw err;
     }
     store.setPackage(user.id, { size, sha256: expected, device: dev }, now());
+    log(req, { type: 'upload', user, device: dev, detail: `${size} bytes` });
     const info: SyncPackageInfo = packageInfo(store.user(user.id)!)!;
     res.json(info);
   });
 
   api.get('/package', (req, res) => {
-    const { user } = signedIn(req);
+    const { user, session } = signedIn(req);
     limit(limits.download, `user:${user.id}`);
     const info = packageInfo(user);
     const stream = info && info.size > 0 ? files.open(user.id) : null;
     if (!info || !stream) throw new HttpError(404, 'not-found', 'Nothing has been uploaded yet.');
+    store.markDownload(user.id, now());
+    log(req, { type: 'download', user, device: deviceOf(session), detail: `${info.size} bytes` });
     res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': String(info.size), 'X-AOChat-SHA256': info.sha256, 'Cache-Control': 'no-store' });
     stream.on('error', () => res.destroy());
     stream.pipe(res);
@@ -268,23 +301,27 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
     const body = parse(z.object({ at: z.number().int(), proof: key() }), req.body);
     if (!packageInfo(user)) throw new HttpError(404, 'not-found', 'Nothing has been uploaded yet.');
     if (Math.abs(body.at - now()) > CLAIM_SKEW_MS) throw new HttpError(400, 'bad-request', "This computer's clock is wrong. Set the date and time, then try again.");
-    store.setClaim(user.id, { device: { id: session.device_id, name: session.device_name }, at: body.at, proof: body.proof.toString('base64') }, now());
+    const before = activeDevice(user);
+    store.setClaim(user.id, { device: deviceOf(session), at: body.at, proof: body.proof.toString('base64') }, now());
+    log(req, { type: 'move', user, device: deviceOf(session), detail: before && before.id !== session.device_id ? `From ${before.name}` : null });
     const u = store.user(user.id)!;
     const status: SyncStatus = { email: u.email, package: packageInfo(u), active: activeDevice(u), claim: claimOf(u), maxBytes: config.maxBytes };
     res.json(status);
   });
 
   api.delete('/account', json, async (req, res) => {
-    const { user } = signedIn(req);
+    const { user, session } = signedIn(req);
     limit(limits.login, `ip:${req.ip}`);
     const body = parse(z.object({ authKey: key() }), req.body);
-    await check(user, body.authKey, 'auth_hash');
+    await check(req, user, body.authKey, 'auth_hash', deviceOf(session));
     files.remove(user.id);
     store.deleteUser(user.id);
+    log(req, { type: 'delete-account', user, device: deviceOf(session) });
     res.status(204).end();
   });
 
   app.use(SYNC_API, api);
+  app.use('/admin', adminRouter({ store, files, config, now }));
   app.use((_req, _res, next) => next(new HttpError(404, 'not-found', 'Not found')));
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (res.headersSent) {

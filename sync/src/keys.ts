@@ -32,6 +32,35 @@ export async function verifyKey(key: Buffer, stored: string): Promise<boolean> {
   return crypto.timingSafeEqual(actual, expected);
 }
 
+/**
+ * Admin passwords are typed by a person, so they get a slower hash than the sign-in keys.
+ * Hashes made with it start with s2.
+ */
+const PASSWORD_HASH = { N: 2 ** 16, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.randomBytes(16);
+  const hash = await scrypt(password.normalize('NFC'), salt, 32, PASSWORD_HASH);
+  return `s2$${salt.toString('base64')}$${hash.toString('base64')}`;
+}
+
+export async function verifyPassword(password: string, stored: string | undefined): Promise<boolean> {
+  const [version, salt, hash] = (stored ?? '').split('$');
+  if (version !== 's2' || !salt || !hash) {
+    // Takes as long as a real check, so the answer does not tell whether the admin exists.
+    await scrypt(password, crypto.randomBytes(16), 32, PASSWORD_HASH);
+    return false;
+  }
+  const expected = Buffer.from(hash, 'base64');
+  const actual = await scrypt(password.normalize('NFC'), Buffer.from(salt, 'base64'), expected.length, PASSWORD_HASH);
+  return crypto.timingSafeEqual(actual, expected);
+}
+
+/** A password for a new admin: 144 random bits in 24 characters. */
+export function newPassword(): string {
+  return crypto.randomBytes(18).toString('base64url');
+}
+
 /** Takes as long as a real check, for emails without an account. */
 export async function verifyNothing(): Promise<false> {
   await scrypt(crypto.randomBytes(SYNC_KEY_BYTES), crypto.randomBytes(16), 32, HASH);
