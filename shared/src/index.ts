@@ -5,6 +5,7 @@
  */
 
 export * from './desktop';
+export * from './sync';
 
 /** Apps the server can talk to itself. */
 export type ApiPlatform = 'telegram' | 'discord' | 'slack' | 'whatsapp' | 'demo';
