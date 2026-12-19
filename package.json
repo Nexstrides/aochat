@@ -7,7 +7,8 @@
     "shared",
     "server",
     "web",
-    "desktop"
+    "desktop",
+    "sync"
   ],
   "scripts": {
     "setup": "npm install --ignore-scripts && npm rebuild better-sqlite3@12",
@@ -18,9 +19,10 @@
     "start": "npm run start -w server",
     "desktop": "npm run build -w web && npm run build -w desktop && npm run start -w desktop",
     "desktop:dist": "npm run build -w web && npm run dist -w desktop",
-    "test": "npm test -w server && npm test -w desktop",
-    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w web && npm run typecheck -w desktop",
-    "site:versions": "bash deploy/list-releases.sh | node deploy/build-site.mjs --versions-page -"
+    "test": "npm test -w server && npm test -w desktop && npm test -w sync",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w web && npm run typecheck -w desktop && npm run typecheck -w sync",
+    "site:versions": "bash deploy/list-releases.sh | node deploy/build-site.mjs --versions-page -",
+    "sync:build": "npm run build -w sync"
   },
   "engines": {
     "node": ">=22.12"

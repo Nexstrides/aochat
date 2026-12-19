@@ -1,10 +1,11 @@
 # Sets up a throwaway Ubuntu server with the scripts in deploy/, publishes the website
-# to it and uses the contact form, so mistakes show up here and not on the real server.
+# to it, uses the contact form and the sync server, so mistakes show up here and not on
+# the real server.
 name: Check server scripts
 
 on:
   push:
-    paths: ['deploy/**', '.github/workflows/server-check.yml']
+    paths: ['deploy/**', 'sync/**', '.github/workflows/server-check.yml']
   workflow_dispatch:
 
 permissions:
@@ -97,3 +98,72 @@ jobs:
           for _ in $(seq 8); do last=$(send https://aochat.test); done
           [ "$last" = 429 ] || { echo "Too many messages got $last"; exit 1; }
           systemctl is-active aochat-contact
+
+  sync:
+    name: Sync server
+    runs-on: ubuntu-24.04
+    env:
+      DOMAIN: sync.aochat.test
+      SYNC_URL: http://sync.aochat.test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Set up, twice
+        run: |
+          set -o pipefail
+          echo "127.0.0.1 $DOMAIN" | sudo tee -a /etc/hosts
+          sudo apt-get update -q
+          sudo apt-get install -yq nginx
+          # sudo would forget where setup-node put Node.js.
+          setup() { sudo env "PATH=$PATH" DOMAIN="$DOMAIN" SKIP_HTTPS=1 bash deploy/setup-sync.sh < /dev/null; }
+          setup | tee first.txt
+          secret=$(sudo grep '^SYNC_SECRET=' /etc/aochat-sync/env)
+          setup | tee second.txt
+          grep -q 'is already built' second.txt
+          [ "$(sudo grep '^SYNC_SECRET=' /etc/aochat-sync/env)" = "$secret" ] || { echo "The second run changed the secret"; exit 1; }
+          if grep -q "${secret#SYNC_SECRET=}" first.txt second.txt; then echo "The secret was shown"; exit 1; fi
+          [ "$(sudo stat -c '%U %a' /etc/aochat-sync/env)" = 'root 600' ]
+          [ "$(sudo stat -c '%U %a' /var/lib/aochat-sync)" = 'aochat-sync 700' ]
+          systemctl is-active aochat-sync.service aochat-sync-backup.timer
+          # Only nginx answers from outside this machine.
+          if sudo ss -ltnp | grep ':4730' | grep -v '127.0.0.1:4730'; then echo "The service listens beyond this machine"; exit 1; fi
+      - name: Use it through nginx
+        run: |
+          cat > check.mjs <<'JS'
+          import crypto from 'node:crypto';
+          const base = `${process.env.SYNC_URL}/api/sync`;
+          const b64 = (n) => crypto.randomBytes(n).toString('base64');
+          const call = async (path, init = {}) => {
+            const res = await fetch(base + path, { ...init, headers: { 'content-type': 'application/json', ...init.headers } });
+            return { status: res.status, body: res.headers.get('content-type')?.includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer()) };
+          };
+          const expect = (ok, what) => { if (!ok) { console.error(`Failed: ${what}`); process.exit(1); } console.log(`ok: ${what}`); };
+          const device = { id: 'check-device-1', name: 'Server check' };
+          const account = { email: 'check@example.com', salt: b64(16), kdf: { name: 'scrypt', N: 2 ** 17, r: 8, p: 1 }, authKey: b64(32), wrappedKey: b64(60), recovery: { authKey: b64(32), wrappedKey: b64(60) }, device };
+          expect((await call('/health')).body.ok === true, 'health');
+          const signup = await call('/signup', { method: 'POST', body: JSON.stringify(account) });
+          expect(signup.status === 201, 'sign up');
+          const auth = { authorization: `Bearer ${signup.body.token}` };
+          const pkg = crypto.randomBytes(3 * 1024 * 1024);
+          const sha = crypto.createHash('sha256').update(pkg).digest('hex');
+          const up = await fetch(`${base}/package`, { method: 'PUT', body: pkg, headers: { ...auth, 'x-aochat-sha256': sha, 'content-type': 'application/octet-stream' } });
+          expect(up.status === 200, `upload of 3 MB (${up.status})`);
+          const down = await call('/package', { headers: auth });
+          expect(down.status === 200 && Buffer.compare(down.body, pkg) === 0, 'download gives back the same bytes');
+          const status = await call('/status', { headers: auth });
+          expect(status.body.package.sha256 === sha && status.body.active.id === device.id, 'status');
+          let last = 0;
+          for (let i = 0; i < 40; i++) last = (await call('/login', { method: 'POST', body: JSON.stringify({ email: account.email, authKey: b64(32), device }) })).status;
+          expect(last === 429, 'wrong passwords are rate-limited');
+          expect((await call('/')).status === 404, 'nothing else is served');
+          JS
+          node check.mjs
+      - name: Back up
+        run: |
+          sudo systemctl start aochat-sync-backup.service
+          # Only the service's user can open the folder, so the check looks with sudo.
+          sudo find /var/backups/aochat-sync -printf '%M %u %s %p\n'
+          [ "$(sudo find /var/backups/aochat-sync -name sync.db | wc -l)" = 1 ]
+          [ "$(sudo find /var/backups/aochat-sync -name '*.pkg' | wc -l)" = 1 ]
