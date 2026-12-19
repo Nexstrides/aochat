@@ -1,5 +1,5 @@
 import { ACCENTS, type Accent, type DesktopSettings, type NotificationSettings, type UserSettings } from '@aochat/shared';
-import { AppWindow, Bell, Keyboard, KeyRound, Monitor, Moon, Palette, Route, Sun } from 'lucide-react';
+import { AppWindow, Bell, Keyboard, KeyRound, Monitor, Moon, Palette, RefreshCw, Route, Sun } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { desktop } from '../lib/desktop';
 import { desktopSupported, playChime, requestDesktopPermission } from '../lib/notify';
@@ -8,6 +8,7 @@ import { Modal } from './Modal';
 import { PinSettings } from './PinSettings';
 import { AppAddresses } from './AddressCheck';
 import { DefaultProxy } from './ProxySettings';
+import { SyncSettings } from './SyncSettings';
 import { Kbd, SegmentedControl, SHORTCUTS, Toggle } from './ui';
 
 const ACCENT_SWATCH: Record<Accent, string> = {
@@ -80,7 +81,7 @@ function DesktopTab() {
   );
 }
 
-type Tab = 'appearance' | 'notifications' | 'pin' | 'proxy' | 'desktop' | 'shortcuts';
+type Tab = 'appearance' | 'notifications' | 'pin' | 'proxy' | 'sync' | 'desktop' | 'shortcuts';
 
 const TABS: Array<{ id: Tab; label: string; icon: ReactNode }> = [
   { id: 'appearance', label: 'Appearance', icon: <Palette size={16} /> },
@@ -89,6 +90,7 @@ const TABS: Array<{ id: Tab; label: string; icon: ReactNode }> = [
     ? [
         { id: 'pin' as const, label: 'PIN', icon: <KeyRound size={16} /> },
         { id: 'proxy' as const, label: 'Proxy', icon: <Route size={16} /> },
+        { id: 'sync' as const, label: 'Sync', icon: <RefreshCw size={16} /> },
         { id: 'desktop' as const, label: 'Desktop', icon: <AppWindow size={16} /> },
       ]
     : []),
@@ -260,6 +262,8 @@ export function SettingsDialog({ initialTab = 'appearance' }: { initialTab?: Tab
           <AppAddresses />
         </>
       )}
+
+      {tab === 'sync' && <SyncSettings />}
 
       {tab === 'desktop' && <DesktopTab />}
 

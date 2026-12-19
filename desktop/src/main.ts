@@ -25,6 +25,7 @@ import { AccountProxies } from './proxies';
 import { workspaceSecret } from './secret';
 import { LocalServer } from './server';
 import { DesktopState } from './state';
+import { AccountSync } from './sync/service';
 import { WebViews } from './webViews';
 
 /** server/, web/ and assets/ sit next to the packaged app, or next to this file after a local build. */
@@ -46,6 +47,7 @@ let views: WebViews | null = null;
 let proxies: AccountProxies;
 let server: LocalServer | null = null;
 let state: DesktopState;
+let sync: AccountSync;
 let origin = '';
 let quitting = false;
 /** Kept referenced, otherwise a clicked notification may already be garbage collected. */
@@ -258,6 +260,19 @@ function registerIpc(): void {
     // Also sets the title bar, and the theme the web apps follow.
     if (theme === 'system' || theme === 'light' || theme === 'dark') nativeTheme.themeSource = theme;
   });
+  handle('desktop:sync-view', () => sync.view());
+  handle('desktop:sync-refresh', () => sync.refresh());
+  handle('desktop:sync-set-server', (address: unknown) => sync.setServer(address));
+  handle('desktop:sync-sign-up', (email: unknown, password: unknown) => sync.signUp(email, password));
+  handle('desktop:sync-sign-in', (email: unknown, password: unknown) => sync.signIn(email, password));
+  handle('desktop:sync-recover', (email: unknown, code: unknown, password: unknown) => sync.recover(email, code, password));
+  handle('desktop:sync-change-password', (current: unknown, next: unknown) => sync.changePassword(current, next));
+  handle('desktop:sync-upload', () => sync.upload());
+  handle('desktop:sync-retry-upload', () => sync.retryUpload());
+  handle('desktop:sync-restore', () => sync.restore());
+  handle('desktop:sync-sign-out', () => sync.signOut());
+  handle('desktop:sync-delete', (password: unknown) => sync.deleteData(password));
+  handle('desktop:sync-dismiss', () => sync.dismiss());
   handle('desktop:get-settings', () => state.data.settings);
   handle('desktop:set-settings', (patch: Partial<DesktopSettings>) => {
     const { settings } = state.data;
@@ -274,6 +289,18 @@ function registerIpc(): void {
 async function start(): Promise<void> {
   state = new DesktopState(app.getPath('userData'));
   proxies = new AccountProxies(state);
+  sync = new AccountSync({
+    store: state,
+    proxies,
+    userData: app.getPath('userData'),
+    emit: (view) => emit('sync-state', view),
+    relaunch: () => {
+      app.relaunch();
+      app.quit();
+    },
+  });
+  // An upload, a restore or a move of the accounts finishes here, before anything opens their files.
+  await sync.maintenance();
   WebViews.eraseForgotten(state);
 
   if (DEV_URL) {
@@ -303,6 +330,7 @@ async function start(): Promise<void> {
 
   registerIpc();
   win = createWindow();
+  sync.started();
   views = new WebViews(win, state, proxies, path.join(__dirname, 'webPreload.cjs'), path.join(__dirname, 'workerPreload.cjs'), {
     state: (s) => emit('web-state', s),
     notification: (n) => emit('web-notification', n),
@@ -317,6 +345,11 @@ async function start(): Promise<void> {
   });
   createTray();
   await loadWorkspace(win);
+  if (sync.notice) {
+    const { title, detail } = sync.notice;
+    sync.notice = null;
+    void dialog.showMessageBox(win, { type: 'info', title: 'AOChat', message: title, detail });
+  }
 }
 
 async function loadWorkspace(w: BrowserWindow): Promise<void> {

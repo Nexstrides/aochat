@@ -230,29 +230,35 @@ describe('packages', () => {
   it('moves the accounts to the computer that claims them, and then refuses uploads from the old one', async () => {
     const server = app();
     const { acc, token: oldToken } = await signUp(server);
-    await upload(server, oldToken, Buffer.from('package')).expect(200);
+    await upload(server, oldToken, Buffer.from('first')).expect(200);
+    const sha256 = (await upload(server, oldToken, Buffer.from('package')).expect(200)).body.sha256 as string;
     const login = await request(server).post(`${SYNC_API}/login`).send({ email: acc.email, authKey: acc.authKey, device: NEW_PC }).expect(200);
     const newToken = login.body.token as string;
     // Before the new computer has restored, it cannot upload over the package.
     expect((await upload(server, newToken, Buffer.from('empty')).expect(409)).body).toMatchObject({ code: 'moved', active: OLD_PC });
     const proof = b64(32);
-    const claimed = await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${newToken}`).send({ at: clock, proof }).expect(200);
-    expect((claimed.body as SyncStatus).claim).toEqual({ device: NEW_PC, at: clock, proof });
+    // A move of a package that is no longer the newest is refused.
+    const older = crypto.createHash('sha256').update('first').digest('hex');
+    expect((await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${newToken}`).send({ at: clock, sha256: older, proof }).expect(409)).body.code).toBe('changed');
+    const claimed = await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${newToken}`).send({ at: clock, sha256, proof }).expect(200);
+    expect((claimed.body as SyncStatus).claim).toEqual({ device: NEW_PC, at: clock, sha256, proof });
     expect((claimed.body as SyncStatus).active).toEqual(NEW_PC);
     expect((await upload(server, oldToken, Buffer.from('stale')).expect(409)).body).toMatchObject({ code: 'moved', active: NEW_PC });
     await upload(server, newToken, Buffer.from('newer')).expect(200);
     // The old computer learns about the move from the status.
     const status = await request(server).get(`${SYNC_API}/status`).set('Authorization', `Bearer ${oldToken}`).expect(200);
-    expect(status.body).toMatchObject({ active: NEW_PC, claim: { device: NEW_PC, at: clock, proof } });
+    expect(status.body).toMatchObject({ active: NEW_PC, claim: { device: NEW_PC, at: clock, sha256, proof } });
   });
 
   it('refuses claims without a package or with a clock far off', async () => {
     const server = app();
     const { token } = await signUp(server);
-    await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${token}`).send({ at: clock, proof: b64(32) }).expect(404);
+    const sha256 = crypto.createHash('sha256').update('package').digest('hex');
+    await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${token}`).send({ at: clock, sha256, proof: b64(32) }).expect(404);
     await upload(server, token, Buffer.from('package')).expect(200);
-    await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${token}`).send({ at: clock + 3 * 24 * 3600_000, proof: b64(32) }).expect(400);
-    await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${token}`).send({ at: clock, proof: 'short' }).expect(400);
+    await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${token}`).send({ at: clock + 3 * 24 * 3600_000, sha256, proof: b64(32) }).expect(400);
+    await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${token}`).send({ at: clock, sha256, proof: 'short' }).expect(400);
+    await request(server).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${token}`).send({ at: clock, proof: b64(32) }).expect(400);
   });
 
   it('says plainly when nothing was uploaded, and answers unknown routes with JSON', async () => {
