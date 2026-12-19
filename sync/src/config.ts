@@ -18,6 +18,8 @@ export interface SyncConfig {
   signup: boolean;
   /** Sessions end after this long without use. */
   sessionDays: number;
+  /** The activity log keeps entries this long. */
+  logDays: number;
   /** The commit that runs, for the health check after a deploy. */
   release: string | null;
 }
@@ -43,9 +45,15 @@ function loadSecret(env: NodeJS.ProcessEnv, dataDir: string): Buffer {
   return Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'hex');
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): SyncConfig {
+/** The folder with the database and the packages. */
+export function dataDirOf(env: NodeJS.ProcessEnv = process.env): string {
   const dataDir = path.resolve(env.SYNC_DATA_DIR ?? 'data');
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  return dataDir;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): SyncConfig {
+  const dataDir = dataDirOf(env);
   return {
     host: env.SYNC_HOST ?? '127.0.0.1',
     port: number(env, 'SYNC_PORT', 4730),
@@ -56,6 +64,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SyncConfig {
     maxUsers: number(env, 'SYNC_MAX_USERS', 200),
     signup: env.SYNC_SIGNUP !== 'closed',
     sessionDays: number(env, 'SYNC_SESSION_DAYS', 180),
+    logDays: number(env, 'SYNC_LOG_DAYS', 90),
     release: env.SYNC_RELEASE || null,
   };
 }

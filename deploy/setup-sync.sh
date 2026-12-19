@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sets up the AOChat sync server on an Ubuntu server, or updates it to the commit this checkout is on.
 # The desktop app uploads its encrypted account packages there; the server cannot read them.
+# Admins see accounts and activity at https://$DOMAIN/admin/; add one with `sudo aochat-sync-admin add <email>`.
 # Run as root from a checkout of the repository. Safe to run again.
 #
 #   DOMAIN=...    the address (default sync.aochat.nexstrides.org); it must point at this server
@@ -61,6 +62,7 @@ setting SYNC_MAX_TOTAL_MB 20480
 setting SYNC_MAX_USERS 200
 setting SYNC_SIGNUP open
 setting SYNC_SESSION_DAYS 180
+setting SYNC_LOG_DAYS 90
 chown root:root "$SETTINGS"
 chmod 600 "$SETTINGS"
 max_mb=$(sed -n 's/^SYNC_MAX_MB=\([0-9]*\)$/\1/p' "$SETTINGS" | tail -1)
@@ -172,6 +174,19 @@ find "$APP/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -
     [ "$old" = "$previous" ] || rm -rf "$old"
   done
 
+say "The admin command"
+cat > /usr/local/sbin/aochat-sync-admin <<SCRIPT
+#!/usr/bin/env bash
+# Adds, resets, removes or lists the admins of the sync dashboard. Written by setup-sync.sh.
+set -euo pipefail
+[ "\$(id -u)" -eq 0 ] || { echo "Please run this with sudo." >&2; exit 1; }
+cd /
+exec runuser -u $OWNER -- env SYNC_DATA_DIR=$DATA $node $APP/current/index.mjs admin "\$@"
+SCRIPT
+chmod 755 /usr/local/sbin/aochat-sync-admin
+admins=$(aochat-sync-admin list | grep -c '@' || true)
+echo "aochat-sync-admin add|reset|remove <email>, or list. Admins now: $admins."
+
 say "Nightly backup"
 install -d -m 755 /usr/local/lib/aochat-sync
 cat > /usr/local/lib/aochat-sync/backup.sh <<'SCRIPT'
@@ -259,7 +274,8 @@ NGINX
   cat <<NGINX
     server_name $DOMAIN;
     add_header X-Content-Type-Options "nosniff" always;
-    add_header Referrer-Policy "no-referrer" always;
+    # The dashboard's forms send their origin, which it checks; with no-referrer browsers would send "null".
+    add_header Referrer-Policy "same-origin" always;
     add_header Cache-Control "no-store" always;
     client_max_body_size 64k;
     limit_req_status 429;
@@ -282,6 +298,18 @@ $(proxy)
     location /api/sync/ {
         limit_req zone=aochat_sync burst=40 nodelay;
 $(proxy)
+    }
+    # The admin dashboard: accounts and activity, never the synced data.
+    location = /admin/login {
+        limit_req zone=aochat_sync_auth burst=10 nodelay;
+$(proxy)
+    }
+    location /admin/ {
+        limit_req zone=aochat_sync burst=40 nodelay;
+$(proxy)
+    }
+    location = /admin {
+        return 301 /admin/;
     }
     location / {
         return 404;
@@ -323,3 +351,5 @@ fi
 say "Finished"
 echo "The AOChat sync server answers at $DOMAIN/api/sync. $https"
 echo "Accounts: $(grep '^SYNC_SIGNUP=' "$SETTINGS" | cut -d= -f2) sign-up, up to $(grep '^SYNC_MAX_USERS=' "$SETTINGS" | cut -d= -f2); packages up to $max_mb MB each."
+echo "Activity is kept $(grep '^SYNC_LOG_DAYS=' "$SETTINGS" | cut -d= -f2) days. The dashboard is at $DOMAIN/admin/."
+[ "$admins" != 0 ] || echo "It has no admin yet. Make yourself one with: sudo aochat-sync-admin add <your email>"

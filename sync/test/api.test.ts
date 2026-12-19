@@ -31,6 +31,7 @@ function app(overrides: Partial<SyncConfig> = {}) {
     maxUsers: 10,
     signup: true,
     sessionDays: 180,
+    logDays: 90,
     release: 'test',
     ...overrides,
   };
