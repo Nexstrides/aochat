@@ -34,6 +34,7 @@ import {
   type Profile,
   type SendMessageInput,
 } from '../types.js';
+import { fetchPicture } from '../../services/pictures.js';
 import { baileysLogger, deserialize, KeyBackend, serialize, WaSession, type SessionSink } from './session.js';
 
 /**
@@ -666,6 +667,13 @@ class WhatsAppConnector implements Connector {
 
   async getContactAvatar(contactExternalId: string): Promise<MediaFile | null> {
     return this.getChatAvatar(contactExternalId);
+  }
+
+  async getOwnAvatar(): Promise<MediaFile | null> {
+    const user = this.sock.user;
+    if (!user) return null;
+    const url = await this.sock.profilePictureUrl(jidNormalizedUser(user.id), 'preview').catch(() => undefined);
+    return fetchPicture(url);
   }
 }
 

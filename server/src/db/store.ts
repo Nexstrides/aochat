@@ -1,5 +1,6 @@
 import {
   DEFAULT_SETTINGS,
+  defaultAccountIcon,
   messagePreview,
   type AccountDTO,
   type AccountIcon,
@@ -154,7 +155,8 @@ export class Store {
       status: row.status,
       statusMessage: row.status_message,
       color: row.color,
-      icon: parseJson<AccountIcon>(row.icon) ?? { type: 'app' },
+      // Nothing stored: the user never chose an icon, so the account's own picture, where there can be one.
+      icon: parseJson<AccountIcon>(row.icon) ?? defaultAccountIcon({ kind: row.kind, platform: row.platform }),
       enabled: row.enabled === 1,
       unreadCount: unread.n,
       createdAt: row.created_at,
@@ -283,7 +285,8 @@ export class Store {
     }
     if (prefs.icon !== undefined) {
       sets.push('icon = ?');
-      args.push(prefs.icon.type === 'app' ? null : JSON.stringify(prefs.icon));
+      // Every choice is kept, the logo too, so it is never taken for "not chosen yet".
+      args.push(JSON.stringify(prefs.icon));
     }
     if (prefs.enabled !== undefined) {
       sets.push('enabled = ?');

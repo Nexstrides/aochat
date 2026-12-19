@@ -55,12 +55,33 @@ export type AccountKind = 'api' | 'web';
 
 /** Picture that stands for an account in the sidebar. */
 export type AccountIcon =
-  /** The chat app's own logo (default). */
+  /** The chat app's own logo: the default where the account's own picture can't be shown. */
   | { type: 'app' }
+  /**
+   * The account's own profile picture from its chat app, with the app's logo when it has none.
+   * The default for accounts connected through an API (see defaultAccountIcon).
+   */
+  | { type: 'avatar' }
   | { type: 'initials' }
   | { type: 'emoji'; value: string }
   /** A small picture as a data: URL. */
   | { type: 'image'; value: string };
+
+/** Chat apps whose API gives the signed-in account's own profile picture. */
+export const PROFILE_PICTURE_PLATFORMS: readonly Platform[] = ['telegram', 'whatsapp', 'discord', 'slack'];
+
+/**
+ * Whether AOChat can show the account's own profile picture. Only accounts connected through an
+ * API can: for apps signed in on their own page, AOChat would have to read the page, which it never does.
+ */
+export function hasProfilePicture(account: { kind: AccountKind; platform: Platform }): boolean {
+  return account.kind === 'api' && PROFILE_PICTURE_PLATFORMS.includes(account.platform);
+}
+
+/** The icon of an account whose user never chose one. */
+export function defaultAccountIcon(account: { kind: AccountKind; platform: Platform }): AccountIcon {
+  return hasProfilePicture(account) ? { type: 'avatar' } : { type: 'app' };
+}
 
 export interface AccountDTO {
   id: string;

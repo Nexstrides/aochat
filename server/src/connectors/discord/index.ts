@@ -29,6 +29,7 @@ import {
   type Profile,
   type SendMessageInput,
 } from '../types.js';
+import { fetchPicture } from '../../services/pictures.js';
 
 /**
  * Discord through a bot account. Discord does not allow third-party
@@ -372,6 +373,12 @@ class DiscordConnector implements Connector {
     const user = await this.dc.users.fetch(contactExternalId);
     const data = await this.fetchBuffer(user.displayAvatarURL({ size: 128, extension: 'png' }));
     return data ? { data, mime: 'image/png' } : null;
+  }
+
+  async getOwnAvatar(): Promise<MediaFile | null> {
+    const me = this.dc.user;
+    // Without a picture of their own, Discord shows a generic one: the app's logo says more.
+    return me.avatar ? fetchPicture(me.displayAvatarURL({ size: 128, extension: 'png' })) : null;
   }
 
   private onMessage(message: Message): void {

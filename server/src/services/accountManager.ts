@@ -31,6 +31,7 @@ import { newId } from '../crypto.js';
 import { ALL_PLATFORMS } from '../connectors/index.js';
 import type { Store } from '../db/store.js';
 import type { Logger } from '../logger.js';
+import { checkedPicture } from './pictures.js';
 import { parseWebNotification } from './webNotifications.js';
 
 /** Delivers realtime events to every open client of a workspace user. */
@@ -639,26 +640,63 @@ export class AccountManager {
     });
   }
 
+  /**
+   * The account's own profile picture from its chat app, checked and kept on disk for a day.
+   * While the account is offline or the app does not answer, the last one keeps showing.
+   */
+  async accountAvatar(userId: string, accountId: string): Promise<MediaFile> {
+    const row = this.requireAccount(userId, accountId);
+    if (row.kind !== 'api') throw new HttpError(404, 'Not available');
+    const live = this.live.get(row.id);
+    return this.cached(
+      row.id,
+      'own-avatar',
+      AVATAR_TTL_MS,
+      async () => {
+        if (!live?.ready || !live.connector.getOwnAvatar) throw new HttpError(404, 'Not available');
+        let file: MediaFile | null;
+        try {
+          file = await live.connector.getOwnAvatar();
+        } catch (err) {
+          // A failed request says nothing about the picture, so it is not remembered as missing.
+          this.log.warn(`Profile picture not available for ${row.id}`, errorMessage(err));
+          throw new HttpError(404, 'Not available');
+        }
+        return checkedPicture(file);
+      },
+      { keepStale: true },
+    );
+  }
+
   /** Disk cache for avatars and media so the platform is not asked twice. */
   private async cached(
     accountId: string,
     key: string,
     ttlMs: number,
     load: () => Promise<MediaFile | null>,
+    opts: { keepStale?: boolean } = {},
   ): Promise<MediaFile> {
     const dir = path.join(this.cacheDir, accountId);
     const base = path.join(dir, crypto.createHash('sha1').update(key).digest('hex'));
     const metaFile = `${base}.json`;
+    let stale: MediaFile | null = null;
     try {
       const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8')) as { mime: string; name?: string; at: number; empty?: boolean };
       if (Date.now() - meta.at < ttlMs) {
         if (meta.empty) throw new HttpError(404, 'Not available');
         return { data: fs.readFileSync(`${base}.bin`), mime: meta.mime, name: meta.name };
       }
+      if (opts.keepStale && !meta.empty) stale = { data: fs.readFileSync(`${base}.bin`), mime: meta.mime, name: meta.name };
     } catch (err) {
       if (err instanceof HttpError) throw err;
     }
-    const file = await load();
+    let file: MediaFile | null;
+    try {
+      file = await load();
+    } catch (err) {
+      if (stale) return stale;
+      throw err;
+    }
     fs.mkdirSync(dir, { recursive: true });
     if (!file || file.data.length === 0) {
       // Remember misses briefly so lists of chats without photos stay cheap.

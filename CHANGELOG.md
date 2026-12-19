@@ -5,6 +5,7 @@ The website's versions page and the release notes are made from this file. Add a
 ## Unreleased
 
 - Move your accounts to another computer, in Settings, under Sync. Upload them on one computer and restore them on the other, signed in as before; the first computer then signs them out. Your sign-ins, the AOChat workspace and your proxies are encrypted on your computer with your sync password before they leave it, so the sync server cannot read them. Some apps may ask you to confirm the new computer.
+- Accounts connected through an API (Telegram, WhatsApp, Discord and Slack) now show their own profile picture in the sidebar, with the app's logo as a small badge. Without one, the logo shows as before. To keep the logo, choose it in the account's settings. Accounts signed in on the app's own page keep the logo, or a picture you choose.
 
 ## 0.4.1
 
