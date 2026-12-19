@@ -1,6 +1,6 @@
 import { app, net, safeStorage, session, type AuthInfo, type Session } from 'electron';
 import { DEFAULT_PROXY_ID, isProxyHost, PROXY_TYPES, type AddressCheck, type ProxyCheck, type ProxyInfo, type ProxySettings, type ProxySource } from '@aochat/shared';
-import { isAccountId, proxyErrorText, readTrace, sharedLogin } from './policy';
+import { proxyErrorText, readTrace, sharedLogin } from './policy';
 import { SocksRelay } from './socksRelay';
 import type { DesktopState, StoredProxy } from './state';
 
@@ -160,24 +160,6 @@ export class AccountProxies {
   }
 
   /** Check, encrypt and write one proxy; put everything back when writing fails. */
-  /** Every proxy with its password readable, for the encrypted sync package. */
-  exportAll(): { proxies: Record<string, ProxySettings>; defaultProxy: ProxySettings | null } {
-    const open = (stored: StoredProxy): ProxySettings => ({ ...stored, password: this.reveal(stored) });
-    const proxies = Object.fromEntries(Object.entries(this.store.data.proxies).map(([id, stored]) => [id, open(stored)]));
-    return { proxies, defaultProxy: this.store.data.defaultProxy ? open(this.store.data.defaultProxy) : null };
-  }
-
-  /** Replaces every proxy with these, and encrypts their passwords for this computer. Returns how many were refused. */
-  importAll(data: { proxies?: Record<string, unknown>; defaultProxy?: unknown }): number {
-    let refused = 0;
-    this.store.data.proxies = {};
-    this.store.data.defaultProxy = null;
-    for (const [id, proxy] of Object.entries(data.proxies ?? {})) if (!isAccountId(id) || this.save(id, proxy)) refused++;
-    if (data.defaultProxy && this.saveDefault(data.defaultProxy)) refused++;
-    this.store.save();
-    return refused;
-  }
-
   private write(input: unknown, owner: string, put: (stored: StoredProxy | null) => void): string | null {
     const before = owner === DEFAULT_PROXY_ID ? this.store.data.defaultProxy : (this.store.data.proxies[owner] ?? null);
     let stored: StoredProxy | null = null;
