@@ -88,6 +88,10 @@ const MIGRATIONS = [
     last_used_at INTEGER NOT NULL
   );
   `,
+  // 3: a move names the package that was restored.
+  `
+  ALTER TABLE users ADD COLUMN claim_sha256 TEXT;
+  `,
 ];
 
 export function openDatabase(file: string): DB {
@@ -118,6 +122,7 @@ export interface UserRow {
   active_device_name: string | null;
   claim_at: number | null;
   claim_proof: string | null;
+  claim_sha256: string | null;
   package_size: number | null;
   package_sha256: string | null;
   package_at: number | null;
@@ -352,8 +357,8 @@ export class Store {
 
   setClaim(userId: string, claim: SyncClaim, now: number): void {
     this.db
-      .prepare('UPDATE users SET active_device_id = ?, active_device_name = ?, claim_at = ?, claim_proof = ?, updated_at = ? WHERE id = ?')
-      .run(claim.device.id, claim.device.name, claim.at, claim.proof, now, userId);
+      .prepare('UPDATE users SET active_device_id = ?, active_device_name = ?, claim_at = ?, claim_proof = ?, claim_sha256 = ?, updated_at = ? WHERE id = ?')
+      .run(claim.device.id, claim.device.name, claim.at, claim.proof, claim.sha256, now, userId);
   }
 
   deleteUser(userId: string): void {
@@ -409,7 +414,7 @@ export class Store {
     this.db
       .prepare(
         `UPDATE users SET package_size = NULL, package_sha256 = NULL, package_at = NULL, package_device_id = NULL, package_device_name = NULL,
-           active_device_id = NULL, active_device_name = NULL, claim_at = NULL, claim_proof = NULL, updated_at = ?
+           active_device_id = NULL, active_device_name = NULL, claim_at = NULL, claim_proof = NULL, claim_sha256 = NULL, updated_at = ?
          WHERE id = ?`,
       )
       .run(now, userId);
@@ -574,6 +579,6 @@ export function activeDevice(u: UserRow): SyncDevice | null {
 }
 
 export function claimOf(u: UserRow): SyncClaim | null {
-  if (!u.active_device_id || u.claim_at === null || !u.claim_proof) return null;
-  return { device: { id: u.active_device_id, name: u.active_device_name ?? '' }, at: u.claim_at, proof: u.claim_proof };
+  if (!u.active_device_id || u.claim_at === null || !u.claim_proof || !u.claim_sha256) return null;
+  return { device: { id: u.active_device_id, name: u.active_device_name ?? '' }, at: u.claim_at, sha256: u.claim_sha256, proof: u.claim_proof };
 }

@@ -1,4 +1,5 @@
 import type { Platform, ThemePreference } from './index';
+import type { SyncResult, SyncView } from './sync';
 
 // ---------------------------------------------------------------------------
 // Browser sign-in: accounts that run the chat app's own web version inside the
@@ -353,6 +354,37 @@ export interface DesktopEvents {
   'web-state': WebViewState;
   'web-notification': WebNotification;
   action: DesktopAction;
+  'sync-state': SyncView;
+}
+
+/**
+ * Account sync: moves this computer's accounts to another one through an end-to-end encrypted
+ * sync server. Upload and restore restart the app, which packs or unpacks before anything opens.
+ */
+export interface DesktopSync {
+  view(): Promise<SyncView>;
+  /** Asks the server for the latest state. */
+  refresh(): Promise<SyncView>;
+  /** Another sync server, or null for the default. Only while signed out. */
+  setServer(address: string | null): Promise<SyncResult>;
+  /** Makes a sync account. The result has the recovery code, shown once. */
+  signUp(email: string, password: string): Promise<SyncResult>;
+  signIn(email: string, password: string): Promise<SyncResult>;
+  /** Signs in with the recovery code and sets a new password. */
+  recover(email: string, recoveryCode: string, newPassword: string): Promise<SyncResult>;
+  changePassword(current: string, next: string): Promise<SyncResult>;
+  /** Restarts the app to pack the accounts, then uploads them. */
+  upload(): Promise<SyncResult>;
+  /** Uploads what was packed, after an upload that did not work. */
+  retryUpload(): Promise<SyncResult>;
+  /** Downloads the accounts, then restarts the app to put them in place. The other computer signs them out. */
+  restore(): Promise<SyncResult>;
+  /** Signs this computer out of sync. Its accounts stay. */
+  signOut(): Promise<SyncResult>;
+  /** Deletes the sync account and everything synced from the server. */
+  deleteData(password: string): Promise<SyncResult>;
+  /** Hides the notice about a move or a restore. */
+  dismiss(): Promise<SyncView>;
 }
 
 export interface DesktopBridge {
@@ -400,5 +432,6 @@ export interface DesktopBridge {
   setTheme(theme: ThemePreference): void;
   getSettings(): Promise<DesktopSettings>;
   setSettings(patch: Partial<DesktopSettings>): Promise<DesktopSettings>;
+  sync: DesktopSync;
   on<K extends keyof DesktopEvents>(event: K, listener: (payload: DesktopEvents[K]) => void): () => void;
 }

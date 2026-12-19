@@ -208,7 +208,8 @@ describe('the admin dashboard', () => {
     await upload(one.token, Buffer.from('package')).expect(200);
     const second = await request(app).post(`${SYNC_API}/login`).send({ email: one.acc.email, authKey: one.acc.authKey, device: { id: 'new-pc-0002', name: 'New PC', platform: 'darwin' } }).expect(200);
     await request(app).get(`${SYNC_API}/package`).set('Authorization', `Bearer ${second.body.token}`).expect(200);
-    await request(app).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${second.body.token}`).send({ at: clock, proof: b64(32) }).expect(200);
+    const sha256 = crypto.createHash('sha256').update('package').digest('hex');
+    await request(app).post(`${SYNC_API}/claim`).set('Authorization', `Bearer ${second.body.token}`).send({ at: clock, sha256, proof: b64(32) }).expect(200);
     await upload(one.token, Buffer.from('stale')).expect(409);
     expect(events().map((e) => e.type).reverse()).toEqual(['signup', 'login-failed', 'upload', 'login', 'download', 'move', 'upload-refused']);
     expect(events('move')[0]).toMatchObject({ device_name: 'New PC', detail: 'From Old PC' });

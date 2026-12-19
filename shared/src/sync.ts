@@ -117,10 +117,20 @@ export interface SyncPackageInfo {
 /**
  * A computer that restored the package says it has the accounts now. The proof is an HMAC that
  * only holders of the package key can make, so the other computer can trust it, not the server.
+ * It names the package that was restored: the computer that uploaded that package signs out.
  */
 export interface SyncClaim {
   device: SyncDevice;
   at: number;
+  /** The restored package's SHA-256. */
+  sha256: string;
+  proof: string;
+}
+
+/** What a computer sends after it restored the package. The server takes it only for its newest package. */
+export interface SyncClaimRequest {
+  at: number;
+  sha256: string;
   proof: string;
 }
 
@@ -147,6 +157,7 @@ export type SyncErrorCode =
   | 'full'
   | 'not-found'
   | 'disabled'
+  | 'changed'
   | 'unavailable';
 
 export interface SyncErrorBody {
@@ -159,6 +170,39 @@ export interface SyncErrorBody {
 }
 
 /** Text the HMAC in a claim covers. */
-export function syncClaimMessage(deviceId: string, at: number): string {
-  return `aochat-sync/claim/v1|${deviceId}|${at}`;
+export function syncClaimMessage(deviceId: string, at: number, sha256: string): string {
+  return `aochat-sync/claim/v2|${deviceId}|${at}|${sha256}`;
 }
+
+// ---- What the desktop app's Settings show ---------------------------------------
+
+export interface SyncProgress {
+  step: 'packing' | 'uploading' | 'downloading' | 'unpacking';
+  done: number;
+  total: number;
+}
+
+export interface SyncView {
+  /** False when this computer cannot keep keys safely (no system key store): sync is then off. */
+  available: boolean;
+  server: string;
+  defaultServer: string;
+  device: SyncDevice;
+  /** The sync account this computer is signed in to. */
+  account: { email: string } | null;
+  /** What the server said at the last check; null before one, or when it could not be reached. */
+  remote: { package: SyncPackageInfo | null; active: SyncDevice | null; maxBytes: number; checkedAt: number } | null;
+  /** The package this computer's accounts came from or went into, by SHA-256. */
+  holding: string | null;
+  /** Packed at the last start and not uploaded yet. */
+  outbox: { size: number; at: number } | null;
+  /** The accounts moved to another computer and were signed out here. */
+  movedTo: { name: string; at: number } | null;
+  /** The accounts were restored here from another computer. */
+  restored: { from: string; at: number } | null;
+  progress: SyncProgress | null;
+  /** The last thing that went wrong in the background. */
+  problem: string | null;
+}
+
+export type SyncResult = { ok: true; recoveryCode?: string } | { ok: false; error: string };

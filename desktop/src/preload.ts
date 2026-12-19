@@ -4,7 +4,7 @@ import type { DesktopBridge, DesktopEvents } from '@aochat/shared';
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? '';
 
-const EVENTS: Array<keyof DesktopEvents> = ['web-state', 'web-notification', 'action'];
+const EVENTS: Array<keyof DesktopEvents> = ['web-state', 'web-notification', 'action', 'sync-state'];
 
 const bridge: DesktopBridge = {
   version: arg('aochat-version'),
@@ -31,6 +31,21 @@ const bridge: DesktopBridge = {
   setTheme: (theme) => ipcRenderer.send('desktop:theme', theme),
   getSettings: () => ipcRenderer.invoke('desktop:get-settings'),
   setSettings: (patch) => ipcRenderer.invoke('desktop:set-settings', patch),
+  sync: {
+    view: () => ipcRenderer.invoke('desktop:sync-view'),
+    refresh: () => ipcRenderer.invoke('desktop:sync-refresh'),
+    setServer: (address) => ipcRenderer.invoke('desktop:sync-set-server', address),
+    signUp: (email, password) => ipcRenderer.invoke('desktop:sync-sign-up', email, password),
+    signIn: (email, password) => ipcRenderer.invoke('desktop:sync-sign-in', email, password),
+    recover: (email, code, password) => ipcRenderer.invoke('desktop:sync-recover', email, code, password),
+    changePassword: (current, next) => ipcRenderer.invoke('desktop:sync-change-password', current, next),
+    upload: () => ipcRenderer.invoke('desktop:sync-upload'),
+    retryUpload: () => ipcRenderer.invoke('desktop:sync-retry-upload'),
+    restore: () => ipcRenderer.invoke('desktop:sync-restore'),
+    signOut: () => ipcRenderer.invoke('desktop:sync-sign-out'),
+    deleteData: (password) => ipcRenderer.invoke('desktop:sync-delete', password),
+    dismiss: () => ipcRenderer.invoke('desktop:sync-dismiss'),
+  },
   on: (event, listener) => {
     if (!EVENTS.includes(event)) throw new Error(`Unknown event ${String(event)}`);
     const handler = (_e: unknown, ...args: unknown[]) => listener(args[0] as never);

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DesktopSettings, ProxySettings } from '@aochat/shared';
+import type { DesktopSettings, ProxySettings, SyncPackageInfo } from '@aochat/shared';
 
 export interface WindowBounds {
   x?: number;
@@ -12,6 +12,21 @@ export interface WindowBounds {
 
 /** The password is encrypted by the operating system and stored as base64; empty when there is none. */
 export type StoredProxy = Omit<ProxySettings, 'password'> & { password: string };
+
+/** What account sync does at the next start, before anything opens the files. */
+export type SyncPending =
+  | { type: 'upload' }
+  | { type: 'restore'; from: string; at: number; sha256: string }
+  | { type: 'moved'; to: string; at: number };
+
+/** The sync account this computer is signed in to. */
+export interface StoredSync {
+  email: string;
+  /** The session token and the package key, encrypted by the operating system, in base64. */
+  token: string;
+  key: string;
+  lastUpload: SyncPackageInfo | null;
+}
 
 interface StateFile {
   settings: DesktopSettings;
@@ -26,6 +41,18 @@ interface StateFile {
   defaultProxy: StoredProxy | null;
   /** Browser data folders to delete at the next start, once nothing has them open. */
   erase: string[];
+  /** Names this installation to the sync server; made once. */
+  deviceId: string | null;
+  /** The sync server, when not the default. */
+  syncServer: string | null;
+  sync: StoredSync | null;
+  /** The package (SHA-256) this computer's accounts went into or came from. Its move to another computer signs them out here. */
+  syncHolding: string | null;
+  syncPending: SyncPending | null;
+  /** A package packed at the last start, waiting for its upload. */
+  syncOutbox: { size: number; sha256: string; at: number } | null;
+  syncMovedTo: { name: string; at: number } | null;
+  syncRestored: { from: string; at: number } | null;
 }
 
 const DEFAULTS: StateFile = {
@@ -36,6 +63,14 @@ const DEFAULTS: StateFile = {
   proxies: {},
   defaultProxy: null,
   erase: [],
+  deviceId: null,
+  syncServer: null,
+  sync: null,
+  syncHolding: null,
+  syncPending: null,
+  syncOutbox: null,
+  syncMovedTo: null,
+  syncRestored: null,
 };
 
 /** Small JSON file with the shell's own preferences. */
