@@ -19,7 +19,7 @@ files:
 extraResources:
   - from: dist/server
     to: server
-    filter: ['index.mjs']
+    filter: ['index.mjs', 'wasm/**']
   - from: dist/server/node_modules
     to: server/node_modules
   - from: dist/web

@@ -28,7 +28,10 @@ Requirements to build it: Node.js 22.12 or newer.
 npm run setup          # install the dependencies
 npm run desktop        # build and start
 npm run desktop:dist   # build the Windows installer in desktop/release
+npm run smoke -w desktop  # check that the built app's server starts
 ```
+
+If the app cannot start, its message names the problem, and `logs\server.log` in the data folder (see "Where data is kept") has the server's whole output from the last start.
 
 The installer needs no administrator rights. It is not code-signed, so Windows SmartScreen shows a warning the first time it runs. To avoid that for other people, sign it with a [code signing certificate](https://www.electron.build/code-signing). Only Windows has been built and tested.
 
