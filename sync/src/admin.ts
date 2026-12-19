@@ -7,6 +7,7 @@
  */
 import crypto from 'node:crypto';
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { syncPasswordProblem } from '@aochat/shared';
 import type { SyncConfig } from './config.js';
 import { bytes, csvCell, Html, html, STYLE, when } from './html.js';
@@ -117,6 +118,15 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
   const router = express.Router();
   const form = express.urlencoded({ extended: false, limit: '8kb', parameterLimit: 20 });
   const loginLimit = new RateLimiter(10, 15 * 60_000);
+  // Requests per address to any dashboard page: plenty for a person, few for a script.
+  // Sign-in also counts tries per address (loginLimit) and per admin (the lock).
+  const limit = rateLimit({
+    windowMs: 60_000,
+    limit: 120,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (_req, _res, next) => next(new PageError(429, 'Too many requests. Please wait a minute and try again.')),
+  });
 
   router.use((_req, res, next) => {
     res.set({
@@ -191,7 +201,7 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
   const log = (req: Request, signed: Signed | null, type: EventType, user: Pick<UserRow, 'id' | 'email'> | null, detail: string | null = null) =>
     store.log({ type, user, ip: req.ip ?? null, actor: signed?.email ?? null, detail }, now());
 
-  router.get('/style.css', (_req, res) => {
+  router.get('/style.css', limit, (_req, res) => {
     res.type('css').send(STYLE);
   });
 
@@ -213,12 +223,12 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
       status,
     );
 
-  router.get('/login', (req, res) => {
+  router.get('/login', limit, (req, res) => {
     if (signedIn(req)) res.redirect(303, '/admin/');
     else loginPage(res);
   });
 
-  router.post('/login', form, async (req, res) => {
+  router.post('/login', limit, form, async (req, res) => {
     if (!sameOrigin(req)) throw new PageError(403, 'Sign in from the sign-in page.');
     const wait = loginLimit.hit(`ip:${req.ip}`, now());
     if (wait) {
@@ -251,6 +261,7 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
 
   router.post(
     '/logout',
+    limit,
     form,
     change((req, res, signed) => {
       store.deleteAdminSession(signed.session.token_hash);
@@ -269,6 +280,7 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
 
   router.get(
     '/',
+    limit,
     view((req, res, signed) => {
       const q = text(req.query.q, 254);
       const pageNo = pageOf(req.query.page);
@@ -345,6 +357,7 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
 
   router.get(
     '/users/:id',
+    limit,
     view((req, res, signed) => {
       const u = userOr404(req.params.id);
       const t = now();
@@ -420,6 +433,7 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
 
   router.get(
     '/users/:id/confirm/:action',
+    limit,
     view((req, res, signed) => {
       const u = userOr404(req.params.id);
       const name = String(req.params.action);
@@ -448,6 +462,7 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
 
   router.post(
     '/users/:id/:action',
+    limit,
     form,
     change((req, res, signed) => {
       const u = userOr404(req.params.id);
@@ -519,6 +534,7 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
 
   router.get(
     '/activity',
+    limit,
     view((req, res, signed) => {
       const { filter, values } = filterOf(req);
       const pageNo = pageOf(req.query.page);
@@ -560,6 +576,7 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
 
   router.get(
     '/activity.csv',
+    limit,
     view((req, res, signed) => {
       const { filter, values } = filterOf(req);
       const { rows } = store.events(filter, CSV_LIMIT);
@@ -596,11 +613,13 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
 
   router.get(
     '/password',
+    limit,
     view((req, res, signed) => passwordPage(res, signed, req.query.done ? html`<div class="note done">Your password is changed.</div>` : '')),
   );
 
   router.post(
     '/password',
+    limit,
     form,
     change(async (req, res, signed) => {
       const body = req.body as Record<string, unknown>;
@@ -622,7 +641,7 @@ export function adminRouter({ store, files, config, now }: AdminOptions): Router
     }),
   );
 
-  router.use((_req, _res, next) => next(new PageError(404, 'There is no such page.')));
+  router.use(limit, (_req, _res, next) => next(new PageError(404, 'There is no such page.')));
   router.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     if (res.headersSent) {
       res.destroy();

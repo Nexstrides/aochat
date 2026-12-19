@@ -232,6 +232,11 @@ describe('the admin dashboard', () => {
     expect(events('admin-password')).toHaveLength(1);
   });
 
+  it('limits how often one address may load dashboard pages', async () => {
+    for (let i = 0; i < 120; i++) await request(app).get('/admin/login').expect(200);
+    expect((await request(app).get('/admin/login').expect(429)).text).toContain('Too many requests');
+  });
+
   it('signs out of the dashboard', async () => {
     const { csrfOf, post, get } = await admin();
     const csrf = await csrfOf('/admin/');
