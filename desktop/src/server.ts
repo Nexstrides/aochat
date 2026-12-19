@@ -1,11 +1,31 @@
-import { utilityProcess, type UtilityProcess } from 'electron';
+import { app, utilityProcess, type UtilityProcess } from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { startProblem } from './startProblem';
 
 const PREFERRED_PORT = 47821;
 const START_TIMEOUT_MS = 60_000;
+/** How much of the server's latest output is kept, to say why it stopped. */
+const KEPT_OUTPUT = 64 * 1024;
+
+/** Resolves once everything the stream had to give was read, or after a short wait. */
+function drained(output: NodeJS.ReadableStream | null): Promise<void> {
+  // Electron types the utility process's output loosely; it is a Node stream.
+  const stream = output as Readable | null;
+  if (!stream || stream.readableEnded || stream.destroyed) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, 1000);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    stream.once('end', done);
+    stream.once('close', done);
+  });
+}
 
 function portFree(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -74,8 +94,12 @@ export class LocalServer {
       },
     });
     this.child = child;
-    child.stdout?.pipe(this.log, { end: false });
-    child.stderr?.pipe(this.log, { end: false });
+    this.log.write(`--- AOChat ${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform} ${process.arch}), ${new Date().toISOString()}\n`);
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) {
+      stream?.pipe(this.log, { end: false });
+      stream?.on('data', (chunk: Buffer) => (output = (output + chunk.toString()).slice(-KEPT_OUTPUT)));
+    }
 
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('The AOChat server took too long to start.')), START_TIMEOUT_MS);
@@ -86,8 +110,12 @@ export class LocalServer {
       });
       child.once('exit', (code) => {
         clearTimeout(timer);
-        reject(new Error(`The AOChat server stopped while starting (code ${code}).`));
         this.child = null;
+        // Say why, from what it wrote last: the dialog shows this message.
+        void Promise.all([drained(child.stdout), drained(child.stderr)]).then(() => {
+          const problem = startProblem(output);
+          reject(new Error(`The AOChat server stopped while starting (code ${code}).${problem ? `\n\n${problem}` : ''}`));
+        });
       });
     });
     child.once('exit', () => void this.recover());

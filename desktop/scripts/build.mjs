@@ -74,6 +74,21 @@ for (const file of fs.readdirSync(path.join(sqlite, 'prebuilds'))) {
   if (file.startsWith(process.platform)) fs.copyFileSync(path.join(sqlite, 'prebuilds', file), path.join(target, 'prebuilds', file));
 }
 
+// WhatsApp's protocol core loads its WebAssembly from a wasm folder beside the code that uses it,
+// which is now the bundle. Without it the server stops at once (AOChat 0.3.1 and 0.4.0).
+const serverRequire = createRequire(path.join(root, 'server', 'package.json'));
+const baileysCore = path.dirname(createRequire(serverRequire.resolve('@whiskeysockets/baileys')).resolve('baileys-core'));
+fs.cpSync(path.join(baileysCore, 'wasm'), path.join(dist, 'server', 'wasm'), { recursive: true });
+
+// Every file the bundle loads from beside itself has to be there, or the server cannot start.
+const bundle = fs.readFileSync(path.join(dist, 'server', 'index.mjs'), 'utf8');
+const besideBundle = [...bundle.matchAll(/new URL\(\s*["'](\.\/[^"']+)["']\s*,\s*import\.meta\.url\s*\)/g)].map((m) => m[1]);
+const absent = [...new Set(besideBundle)].filter((file) => !fs.existsSync(path.join(dist, 'server', file)));
+if (absent.length) {
+  console.error(`The server bundle loads files that the build did not copy next to it: ${absent.join(', ')}`);
+  process.exit(1);
+}
+
 fs.cpSync(webDist, path.join(dist, 'web'), { recursive: true, filter: (f) => !f.endsWith('.map') });
 fs.cpSync(path.join(desktop, 'assets'), path.join(dist, 'assets'), { recursive: true });
 console.log(`Desktop app built in ${path.relative(root, dist)}`);

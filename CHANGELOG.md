@@ -2,6 +2,11 @@
 
 The website's versions page and the release notes are made from this file. Add a section for each version before you raise `version` in `desktop/package.json`. Changes not released yet are listed under "Unreleased": rename that heading to the new version when you release it.
 
+## Unreleased
+
+- Fixed: AOChat 0.3.1 and 0.4.0 could not start, with the message "The AOChat server stopped while starting (code 1)". The installer was missing files that the WhatsApp connection needs.
+- If AOChat cannot start, its message now says why.
+
 ## 0.4.0
 
 - A default proxy for the whole app, in Settings, under Proxy. Every account without a proxy of its own connects through it, including new ones, and never without it. An account's own proxy still wins.

@@ -61,6 +61,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm rebuild better-sqlite3@12
       - run: npm test
+      # The desktop app runs the server from a bundle, which loads some files from beside it.
+      # Build it as the installer does and check that its server starts (in 0.3.1 and 0.4.0 it did not).
+      - run: npm run build -w web && npm run build -w desktop
+      - run: npm run smoke -w desktop
 
   # Waits for the answer from Typecheck, and runs even when the type check fails.
   # When it is skipped, the required check "Tests (Windows)" still reports, as skipped.

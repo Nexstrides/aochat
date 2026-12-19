@@ -13,6 +13,7 @@
     "dev": "cross-env AOCHAT_DEV_URL=http://127.0.0.1:5173 electron .",
     "dist": "npm run build && install-electron && electron-builder --publish never",
     "dist:dir": "npm run build && install-electron && electron-builder --dir --publish never",
+    "smoke": "node scripts/smoke.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p ."
   },

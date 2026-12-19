@@ -66,6 +66,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run desktop:dist
+      # The server, as the installer ships it, has to start before the release is made.
+      - run: npm run smoke -w desktop -- release/win-unpacked/resources
       - name: Make the release
         env:
           GH_TOKEN: ${{ github.token }}
