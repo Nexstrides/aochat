@@ -120,6 +120,7 @@ export const api = {
 };
 
 export const urls = {
+  accountAvatar: (accountId: string) => `/api/accounts/${accountId}/avatar`,
   chatAvatar: (chatId: string) => `/api/chats/${chatId}/avatar`,
   contactAvatar: (contactId: string) => `/api/contacts/${contactId}/avatar`,
   media: (chatId: string, messageId: string) => `/api/chats/${chatId}/messages/${messageId}/media`,

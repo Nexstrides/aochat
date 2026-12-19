@@ -69,11 +69,15 @@ export function AccountRail({ onPalette }: { onPalette: () => void }) {
   const [announcement, setAnnouncement] = useState('');
   const unreadState = { chats, webStates, scope, view, accounts };
 
-  /** Accounts that would look identical (same app, same logo) are numbered. */
+  /**
+   * Accounts that would look identical (same app, same logo) are numbered. A profile picture
+   * shows the logo when there is none, so it counts; the number only shows over the logo.
+   */
   const numbers = useMemo(() => {
+    const logo = (a: AccountDTO) => a.icon.type === 'app' || a.icon.type === 'avatar';
     const out = new Map<string, string>();
     for (const a of accounts) {
-      const twins = accounts.filter((b) => b.platform === a.platform && b.icon.type === 'app' && a.icon.type === 'app');
+      const twins = accounts.filter((b) => b.platform === a.platform && logo(b) && logo(a));
       if (twins.length > 1) out.set(a.id, String(twins.indexOf(a) + 1));
     }
     return out;

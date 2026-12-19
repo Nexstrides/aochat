@@ -137,6 +137,8 @@ export interface Connector {
   downloadMedia?(chatExternalId: string, messageExternalId: string): Promise<MediaFile | null>;
   getChatAvatar?(chatExternalId: string): Promise<MediaFile | null>;
   getContactAvatar?(contactExternalId: string): Promise<MediaFile | null>;
+  /** The signed-in account's own profile picture, or null when it has none. */
+  getOwnAvatar?(): Promise<MediaFile | null>;
 }
 
 /** What a login flow returns after each step. */

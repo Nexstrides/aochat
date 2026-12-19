@@ -1,4 +1,4 @@
-import { webAppOf, type AccountIcon as AccountIconValue } from '@aochat/shared';
+import { hasProfilePicture, webAppOf, type AccountIcon as AccountIconValue } from '@aochat/shared';
 import { ArrowDown, ArrowUp, ImagePlus, Loader2, LogIn, RefreshCw, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { api } from '../lib/api';
@@ -110,6 +110,7 @@ export function AccountDialog({ accountId, onSignInAgain }: { accountId: string;
         <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Icon">
           {(
             [
+              ...(hasProfilePicture(account) ? [{ label: `Profile picture from ${appName}`, icon: { type: 'avatar' } }] : []),
               { label: `${appName} logo`, icon: { type: 'app' } },
               { label: 'Initials', icon: { type: 'initials' } },
               ...EMOJI.map((value) => ({ label: value, icon: { type: 'emoji', value } })),

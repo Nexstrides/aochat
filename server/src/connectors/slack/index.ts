@@ -18,6 +18,7 @@ import {
   type Profile,
   type SendMessageInput,
 } from '../types.js';
+import { fetchPicture } from '../../services/pictures.js';
 import { mentionedUsers, mpimTitle, slackToText, tsToMs } from './format.js';
 
 /**
@@ -421,6 +422,10 @@ class SlackConnector implements Connector {
 
   async getContactAvatar(contactExternalId: string): Promise<MediaFile | null> {
     return this.fetchImage((await this.user(contactExternalId)).image);
+  }
+
+  async getOwnAvatar(): Promise<MediaFile | null> {
+    return this.selfId ? fetchPicture((await this.user(this.selfId)).image) : null;
   }
 
   async downloadMedia(chatExternalId: string, messageExternalId: string): Promise<MediaFile | null> {
