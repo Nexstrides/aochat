@@ -2,6 +2,10 @@
 
 The website's versions page and the release notes are made from this file. Add a section for each version before you raise `version` in `desktop/package.json`. Changes not released yet are listed under "Unreleased": rename that heading to the new version when you release it.
 
+## Unreleased
+
+- Settings is now a page of its own, like in other chat apps. The settings are listed in groups on the left, and the one you choose fills the rest of the window. Esc or the back arrow takes you back to the chat you were in. In a narrow window the list comes first, and each setting opens on its own.
+
 ## 0.5.0
 
 - Move your accounts to another computer, in Settings, under Sync. Upload them on one computer and restore them on the other, signed in as before; the first computer then signs them out. Your sign-ins, the AOChat workspace and your proxies are encrypted on your computer with your sync password before they leave it, so the sync server cannot read them. Some apps may ask you to confirm the new computer.

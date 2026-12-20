@@ -94,7 +94,7 @@ export function CommandPalette({ onClose, onShortcuts }: { onClose: () => void; 
               label: 'Check the address of every app',
               icon: <ShieldCheck size={18} />,
               run: () => {
-                s.setDialog({ type: 'settings', tab: 'proxy' });
+                s.setDialog({ type: 'settings', section: 'proxy' });
                 void s.checkAllAddresses();
               },
             },

@@ -11,7 +11,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { ContactsView } from './components/ContactsView';
 import { PlatformBadge } from './components/PlatformIcon';
 import { ProfileDialog } from './components/ProfileDialog';
-import { SettingsDialog } from './components/SettingsDialog';
+import { SettingsPage } from './components/SettingsPage';
 import { Toasts } from './components/Toasts';
 import { DesktopHint, WebAccountView } from './components/WebAccountView';
 import { Kbd, useNarrow } from './components/ui';
@@ -214,13 +214,14 @@ function Workspace() {
   const openChat = useApp((s) => s.openChat);
   const dialog = useApp((s) => s.dialog);
   const setDialog = useApp((s) => s.setDialog);
+  const settingsOpen = dialog?.type === 'settings';
   const narrow = useNarrow();
   const [error, setError] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
 
   const openPalette = useCallback(() => setPalette(true), []);
-  const openShortcuts = useCallback(() => setDialog({ type: 'settings', tab: 'shortcuts' }), [setDialog]);
+  const openShortcuts = useCallback(() => setDialog({ type: 'settings', section: 'shortcuts' }), [setDialog]);
 
   useDocumentTitle();
   useTheme();
@@ -249,7 +250,6 @@ function Workspace() {
             }}
           />
         )}
-        {dialog?.type === 'settings' && <SettingsDialog initialTab={dialog.tab} />}
         {dialog?.type === 'profile' && <ProfileDialog />}
       </>
     ),
@@ -314,9 +314,13 @@ function Workspace() {
           Connection to the server lost. Reconnecting…
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
-        {showRail && <AccountRail onPalette={openPalette} />}
-        {narrow && view === 'chats' && !activeChat && accounts.length === 0 ? <Onboarding /> : main}
+      <div className="relative flex min-h-0 flex-1">
+        {/* Settings covers the chats without closing them, so they are just as they were afterwards. */}
+        <div className="flex min-w-0 flex-1" inert={settingsOpen}>
+          {showRail && <AccountRail onPalette={openPalette} />}
+          {narrow && view === 'chats' && !activeChat && accounts.length === 0 ? <Onboarding /> : main}
+        </div>
+        {dialog?.type === 'settings' && <SettingsPage section={dialog.section} />}
       </div>
       {dialogs}
       {palette && <CommandPalette onClose={() => setPalette(false)} onShortcuts={openShortcuts} />}
