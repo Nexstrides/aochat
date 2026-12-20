@@ -156,7 +156,7 @@ export function WebAccountView({ account }: { account: AccountDTO }) {
             {state.proxy && (
               <button
                 className={button}
-                onClick={() => setDialog(state.proxy === 'default' ? { type: 'settings', tab: 'proxy' } : { type: 'account', accountId: account.id })}
+                onClick={() => setDialog(state.proxy === 'default' ? { type: 'settings', section: 'proxy' } : { type: 'account', accountId: account.id })}
               >
                 <Settings2 size={15} /> Proxy settings
               </button>

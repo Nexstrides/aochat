@@ -209,7 +209,7 @@ export const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['Alt', 'Shift', '↓'], label: 'Next unread chat' },
   { keys: ['/'], label: 'Search the chat list' },
   { keys: ['Ctrl', '↑ / ↓'], label: 'Move the focused account up or down the sidebar' },
-  { keys: ['Esc'], label: 'Close chat, reply or dialog' },
+  { keys: ['Esc'], label: 'Close chat, reply, dialog or Settings' },
   { keys: ['Enter'], label: 'Send message' },
   { keys: ['Shift', 'Enter'], label: 'New line' },
   { keys: ['?'], label: 'Show keyboard shortcuts' },
