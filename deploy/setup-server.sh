@@ -10,7 +10,8 @@
 set -euo pipefail
 
 DOMAIN="${DOMAIN:-aochat.nexstrides.org}"
-MAILBOX="${MAILBOX:-it@nexstrides.org}"
+MAILBOX="${MAILBOX:-it@nexstrides.org}"            # the mailbox that sends the contact form's messages
+CONTACT_TO="${CONTACT_TO:-admin@nexstrides.com}"   # where they go
 SMTP_HOST="${SMTP_HOST:-mail.privateemail.com}"
 REPO="${REPO:-Nexstrides/aochat}"
 
@@ -114,7 +115,7 @@ install -D -m 755 "$here/contact.py" /usr/local/lib/aochat/contact.py
 [ -f "$PASSWORD" ] || install -m 600 /dev/null "$PASSWORD"
 if [ -t 0 ]; then
   if [ -s "$PASSWORD" ]; then hint="press Enter to keep the saved one"; else hint="press Enter to do this later"; fi
-  echo "Messages are sent from and to $MAILBOX, so this needs the password of that mailbox."
+  echo "Messages are sent from $MAILBOX to $CONTACT_TO, so this needs the password of $MAILBOX."
   read -rsp "Password ($hint, typing stays hidden): " typed || true
   echo
   [ -z "${typed:-}" ] || printf '%s' "$typed" > "$PASSWORD"
@@ -126,9 +127,9 @@ if [ -s "$PASSWORD" ]; then
   mail_result="The contact form cannot send email yet. Messages wait on this server and are tried again every ten minutes."
   for port in 465 587; do
     echo "Sending a test email through $SMTP_HOST, port $port"
-    if CONTACT_TO="$MAILBOX" SMTP_USER="$MAILBOX" SMTP_HOST="$SMTP_HOST" SMTP_PORT="$port" python3 /usr/local/lib/aochat/contact.py --test; then
+    if CONTACT_TO="$CONTACT_TO" SMTP_USER="$MAILBOX" SMTP_HOST="$SMTP_HOST" SMTP_PORT="$port" python3 /usr/local/lib/aochat/contact.py --test; then
       smtp_port=$port
-      mail_result="The contact form works. A test email is on its way to $MAILBOX."
+      mail_result="The contact form works. A test email is on its way to $CONTACT_TO."
       break
     fi
   done
@@ -141,7 +142,7 @@ After=network-online.target
 
 [Service]
 ExecStart=/usr/bin/python3 /usr/local/lib/aochat/contact.py
-Environment=CONTACT_SITE=https://$DOMAIN CONTACT_TO=$MAILBOX CONTACT_PORT=$CONTACT_PORT
+Environment=CONTACT_SITE=https://$DOMAIN CONTACT_TO=$CONTACT_TO CONTACT_PORT=$CONTACT_PORT
 Environment=SMTP_HOST=$SMTP_HOST SMTP_PORT=$smtp_port SMTP_USER=$MAILBOX
 LoadCredential=contact-password:$PASSWORD
 DynamicUser=yes

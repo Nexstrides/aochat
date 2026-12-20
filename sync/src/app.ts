@@ -116,7 +116,7 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
 
   /** Adds to the activity log, with the address the request came from. */
   const log = (req: Request, event: NewEvent) => store.log({ ip: req.ip ?? null, ...event }, now());
-  const disabled = () => new HttpError(403, 'disabled', 'This sync account is turned off. To ask why, write to it@nexstrides.org.');
+  const disabled = () => new HttpError(403, 'disabled', 'This sync account is turned off. To ask why, write to admin@nexstrides.com.');
 
   const signedIn = (req: Request): Signed => {
     const header = req.get('authorization') ?? '';

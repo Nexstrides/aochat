@@ -24,11 +24,12 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 SITE = os.environ.get("CONTACT_SITE", "https://aochat.nexstrides.org")
-TO = os.environ.get("CONTACT_TO", "it@nexstrides.org")
+TO = os.environ.get("CONTACT_TO", "admin@nexstrides.com")
 PORT = int(os.environ.get("CONTACT_PORT", "4710"))
 SMTP_HOST = os.environ.get("SMTP_HOST", "mail.privateemail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
-SMTP_USER = os.environ.get("SMTP_USER", TO)
+# The mailbox that sends the messages. It can differ from the one they go to.
+SMTP_USER = os.environ.get("SMTP_USER", "it@nexstrides.org")
 PASSWORD_FILE = Path(os.environ.get("CONTACT_PASSWORD_FILE") or Path(os.environ.get("CREDENTIALS_DIRECTORY", "/etc/aochat")) / "contact-password")
 QUEUE = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/aochat-contact"))
 
