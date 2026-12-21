@@ -79,7 +79,7 @@ form?.addEventListener('submit', async (e) => {
   if (error) return;
   const topic = form.elements.topic.selectedOptions[0].textContent;
   const mail = document.createElement('a');
-  mail.href = `mailto:it@nexstrides.org?subject=${encodeURIComponent(`AOChat: ${topic}`)}&body=${encodeURIComponent(form.elements.message.value.slice(0, 1500))}`;
-  mail.textContent = 'it@nexstrides.org';
+  mail.href = `mailto:admin@nexstrides.com?subject=${encodeURIComponent(`AOChat: ${topic}`)}&body=${encodeURIComponent(form.elements.message.value.slice(0, 1500))}`;
+  mail.textContent = 'admin@nexstrides.com';
   status.append("Your message couldn't be sent. Please try again, or email ", mail, '.');
 });
