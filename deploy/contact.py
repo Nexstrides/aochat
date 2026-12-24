@@ -3,7 +3,8 @@
 
 nginx passes POST /contact/send to this program. Each message is written to disk
 first and deleted once the mail server has accepted it, so nothing is lost while
-mail is down. Installed and started by setup-server.sh.
+mail is down. Installed and started by setup-server.sh, or by setup-contact.sh
+alone on a server that does not run the full setup yet.
 
     contact.py          run the service
     contact.py --test   send one test email and say how it went
@@ -24,7 +25,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 SITE = os.environ.get("CONTACT_SITE", "https://aochat.nexstrides.org")
-TO = os.environ.get("CONTACT_TO", "admin@nexstrides.com")
+TO = os.environ.get("CONTACT_TO", "it@nexstrides.com")
 PORT = int(os.environ.get("CONTACT_PORT", "4710"))
 SMTP_HOST = os.environ.get("SMTP_HOST", "mail.privateemail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
@@ -99,7 +100,7 @@ def compose(report):
 def send(mail):
     password = PASSWORD_FILE.read_text("utf-8").rstrip("\r\n") if PASSWORD_FILE.is_file() else ""
     if not password:
-        raise RuntimeError("no mailbox password is set; run setup-server.sh again")
+        raise RuntimeError("no mailbox password is set; run setup-server.sh or setup-contact.sh again")
     context = ssl.create_default_context()
     if SMTP_PORT == 465:
         server = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=30, context=context)

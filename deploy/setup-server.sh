@@ -11,7 +11,7 @@ set -euo pipefail
 
 DOMAIN="${DOMAIN:-aochat.nexstrides.org}"
 MAILBOX="${MAILBOX:-it@nexstrides.org}"            # the mailbox that sends the contact form's messages
-CONTACT_TO="${CONTACT_TO:-admin@nexstrides.com}"   # where they go
+CONTACT_TO="${CONTACT_TO:-it@nexstrides.com}"      # where they go
 SMTP_HOST="${SMTP_HOST:-mail.privateemail.com}"
 REPO="${REPO:-Nexstrides/aochat}"
 
@@ -134,6 +134,7 @@ if [ -s "$PASSWORD" ]; then
     fi
   done
 fi
+# setup-contact.sh makes the same service: keep the two in step.
 cat > /etc/systemd/system/aochat-contact.service <<UNIT
 [Unit]
 Description=AOChat contact form
