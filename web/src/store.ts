@@ -41,7 +41,7 @@ export interface Toast {
 }
 
 /** The items of the Settings page. PIN, proxy, sync and desktop exist only in the desktop app. */
-export type SettingsSection = 'appearance' | 'notifications' | 'shortcuts' | 'pin' | 'proxy' | 'sync' | 'desktop';
+export type SettingsSection = 'appearance' | 'notifications' | 'shortcuts' | 'pin' | 'proxy' | 'sync' | 'desktop' | 'about';
 
 export type Dialog =
   /** In the desktop app, accounts sign in through the browser unless a platform is given here. */

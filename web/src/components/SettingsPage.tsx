@@ -1,5 +1,5 @@
 import { ACCENTS, type Accent, type DesktopSettings, type NotificationSettings, type UserSettings } from '@aochat/shared';
-import { AppWindow, ArrowLeft, Bell, ChevronRight, Keyboard, KeyRound, Monitor, Moon, Palette, RefreshCw, Route, Sun, type LucideIcon } from 'lucide-react';
+import { AppWindow, ArrowLeft, Bell, ChevronRight, Info, Keyboard, KeyRound, Loader2, Monitor, Moon, Palette, RefreshCw, Route, Sun, type LucideIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { desktop, useOverlay } from '../lib/desktop';
 import { desktopSupported, playChime, requestDesktopPermission } from '../lib/notify';
@@ -8,6 +8,7 @@ import { PinSettings } from './PinSettings';
 import { AppAddresses } from './AddressCheck';
 import { DefaultProxy } from './ProxySettings';
 import { SyncSettings } from './SyncSettings';
+import { ReleaseNotes, UpdateButton, UpdateProgress, useUpdates } from './UpdateNotice';
 import { Kbd, SegmentedControl, SHORTCUTS, Toggle, useNarrow } from './ui';
 
 const ACCENT_SWATCH: Record<Accent, string> = {
@@ -236,13 +237,65 @@ function ShortcutsSection() {
   );
 }
 
+/** The version, and updates from nexstrides.org with a button to look for one now. */
+function AboutSection() {
+  const view = useUpdates();
+  if (!desktop || !view) return null;
+  const working = view.downloading !== null || view.installing;
+  const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const offer = view.available;
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="text-sm font-semibold text-ink">AOChat {view.current}</p>
+        <p className="mt-1 text-xs text-ink-muted">
+          {view.supported
+            ? 'AOChat looks for a new version on nexstrides.org when it starts and every 6 hours. It asks before it installs one, and checks the download against its checksum first.'
+            : 'This copy of AOChat does not update itself. New versions are on aochat.nexstrides.org.'}
+        </p>
+      </div>
+      {view.supported && (
+        <>
+          {offer ? (
+            <div className="space-y-3 rounded-lg border border-line p-4">
+              <p className="text-sm font-medium text-ink">
+                AOChat {offer.version} is available.{view.skipped === offer.version ? ' You chose to skip this version.' : ''}
+              </p>
+              <ReleaseNotes notes={offer.notes} />
+              <UpdateProgress view={view} />
+              <UpdateButton view={view} />
+            </div>
+          ) : (
+            <p role="status" className="text-sm text-ink-soft">
+              {view.checking ? 'Checking for updates…' : view.checkedAt ? `AOChat is up to date. Last checked ${when(view.checkedAt)}.` : ''}
+            </p>
+          )}
+          {view.error && (
+            <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+              {view.error}
+            </p>
+          )}
+          <button
+            onClick={() => void desktop!.updates.check()}
+            disabled={view.checking || working}
+            className="flex items-center gap-2 rounded-lg border border-line-strong px-3 py-1.5 text-sm font-medium text-ink hover:bg-hover disabled:opacity-40"
+          >
+            {view.checking && <Loader2 size={14} className="animate-spin" />}
+            Check for updates
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 interface Item {
   id: SettingsSection;
   label: string;
   icon: LucideIcon;
 }
 
-/** The sidebar, in groups. PIN, proxy, sync and the window settings exist only in the desktop app. */
+/** The sidebar, in groups. PIN, proxy, sync, the window settings and updates exist only in the desktop app. */
 const GROUPS: Array<{ label: string; items: Item[] }> = [
   {
     label: 'App',
@@ -258,6 +311,7 @@ const GROUPS: Array<{ label: string; items: Item[] }> = [
         { label: 'Network', items: [{ id: 'proxy' as const, label: 'Proxy', icon: Route }] },
         { label: 'Accounts and sync', items: [{ id: 'sync' as const, label: 'Sync', icon: RefreshCw }] },
         { label: 'Windows', items: [{ id: 'desktop' as const, label: 'Desktop', icon: AppWindow }] },
+        { label: 'About', items: [{ id: 'about' as const, label: 'About AOChat', icon: Info }] },
       ]
     : []),
 ];
@@ -289,6 +343,8 @@ function SectionContent({ section }: { section: SettingsSection }) {
       return <SyncSettings />;
     case 'desktop':
       return <DesktopSection />;
+    case 'about':
+      return <AboutSection />;
   }
 }
 

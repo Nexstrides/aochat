@@ -355,6 +355,53 @@ export interface DesktopEvents {
   'web-notification': WebNotification;
   action: DesktopAction;
   'sync-state': SyncView;
+  'update-state': UpdateView;
+}
+
+/** A newer AOChat on nexstrides.org/downloads, with what CHANGELOG.md says about it. */
+export interface UpdateOffer {
+  version: string;
+  /** The changelog's items for that version, as plain text. */
+  notes: string[];
+}
+
+/** In-app updates: what the app knows about newer versions, and what it is doing about one. */
+export interface UpdateView {
+  /** False where AOChat does not update itself, such as a local build. */
+  supported: boolean;
+  /** The version running now. */
+  current: string;
+  checking: boolean;
+  /** When AOChat last heard from nexstrides.org about the newest version. */
+  checkedAt: number | null;
+  /** A version newer than this one, or null. */
+  available: UpdateOffer | null;
+  /** Show the notice about `available`: the person has not skipped that version or chosen Later. */
+  notice: boolean;
+  /** The version the person chose to skip. */
+  skipped: string | null;
+  /** Percent of the download, while Update now runs; otherwise null. */
+  downloading: number | null;
+  /** The download matched its checksum and AOChat is restarting into the new version. */
+  installing: boolean;
+  /** What went wrong with the last check, download or install. */
+  error: string | null;
+}
+
+/**
+ * Updates from nexstrides.org/downloads. AOChat looks for a newer version at start and every
+ * few hours, and installs one only when the person chooses Update now.
+ */
+export interface DesktopUpdates {
+  view(): Promise<UpdateView>;
+  /** Asks nexstrides.org now, as the Check for updates button does. */
+  check(): Promise<UpdateView>;
+  /** Downloads the available version, checks it against its checksum, then restarts into it. */
+  install(): Promise<UpdateView>;
+  /** Hides the notice until AOChat starts again, or a newer version comes out. */
+  later(): Promise<UpdateView>;
+  /** Hides the notice about this version for good. A newer one shows again. */
+  skip(): Promise<UpdateView>;
 }
 
 /**
@@ -433,5 +480,6 @@ export interface DesktopBridge {
   getSettings(): Promise<DesktopSettings>;
   setSettings(patch: Partial<DesktopSettings>): Promise<DesktopSettings>;
   sync: DesktopSync;
+  updates: DesktopUpdates;
   on<K extends keyof DesktopEvents>(event: K, listener: (payload: DesktopEvents[K]) => void): () => void;
 }

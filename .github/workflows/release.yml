@@ -74,13 +74,16 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           mkdir out
-          cp "desktop/release/AOChat-Setup-${TAG#v}.exe" out/AOChat-Setup.exe
+          # The installer, and the files the app updates itself from (see desktop/src/updates).
+          cp desktop/release/AOChat-Setup.exe desktop/release/AOChat-Setup.exe.blockmap desktop/release/aochat.yml out/
+          # The app trusts aochat.yml, so it has to describe exactly this installer.
+          node desktop/scripts/check-update-files.mjs out "${TAG#v}" desktop/release/win-unpacked/resources/app-update.yml
           # The checksum file, so people can check the installer they downloaded.
           sum=$(sha256sum out/AOChat-Setup.exe | cut -c1-64)
           printf '%s  AOChat-Setup.exe\n' "$sum" | tee out/AOChat-Setup.exe.sha256
           # What CHANGELOG.md says about this version.
           tr -d '\r' < CHANGELOG.md | awk -v title="## ${TAG#v}" '$0 == title { on = 1; next } /^## / { on = 0 } on' > notes.md
-          gh release create "$TAG" out/AOChat-Setup.exe out/AOChat-Setup.exe.sha256 --target "$GITHUB_SHA" --title "AOChat ${TAG#v}" --notes-file notes.md --latest
+          gh release create "$TAG" out/AOChat-Setup.exe out/AOChat-Setup.exe.sha256 out/AOChat-Setup.exe.blockmap out/aochat.yml --target "$GITHUB_SHA" --title "AOChat ${TAG#v}" --notes-file notes.md --latest
 
   website:
     needs: [version, installer]

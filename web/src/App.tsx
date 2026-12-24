@@ -13,6 +13,7 @@ import { PlatformBadge } from './components/PlatformIcon';
 import { ProfileDialog } from './components/ProfileDialog';
 import { SettingsPage } from './components/SettingsPage';
 import { Toasts } from './components/Toasts';
+import { UpdateNotice } from './components/UpdateNotice';
 import { DesktopHint, WebAccountView } from './components/WebAccountView';
 import { Kbd, useNarrow } from './components/ui';
 import { authApi, setUnauthorizedHandler } from './lib/api';
@@ -325,6 +326,7 @@ function Workspace() {
       {dialogs}
       {palette && <CommandPalette onClose={() => setPalette(false)} onShortcuts={openShortcuts} />}
       <Toasts />
+      <UpdateNotice />
       <span className="sr-only">
         <Keyboard /> Press {isMac ? 'Command' : 'Control'} K to search
       </span>

@@ -26,6 +26,7 @@ import { workspaceSecret } from './secret';
 import { LocalServer } from './server';
 import { DesktopState } from './state';
 import { AccountSync } from './sync/service';
+import { AppUpdates } from './updates';
 import { WebViews } from './webViews';
 
 /** server/, web/ and assets/ sit next to the packaged app, or next to this file after a local build. */
@@ -48,6 +49,7 @@ let proxies: AccountProxies;
 let server: LocalServer | null = null;
 let state: DesktopState;
 let sync: AccountSync;
+let updates: AppUpdates;
 let origin = '';
 let quitting = false;
 /** Kept referenced, otherwise a clicked notification may already be garbage collected. */
@@ -273,6 +275,11 @@ function registerIpc(): void {
   handle('desktop:sync-sign-out', () => sync.signOut());
   handle('desktop:sync-delete', (password: unknown) => sync.deleteData(password));
   handle('desktop:sync-dismiss', () => sync.dismiss());
+  handle('desktop:update-view', () => updates.view());
+  handle('desktop:update-check', () => updates.check());
+  handle('desktop:update-install', () => updates.install());
+  handle('desktop:update-later', () => updates.later());
+  handle('desktop:update-skip', () => updates.skip());
   handle('desktop:get-settings', () => state.data.settings);
   handle('desktop:set-settings', (patch: Partial<DesktopSettings>) => {
     const { settings } = state.data;
@@ -299,6 +306,7 @@ async function start(): Promise<void> {
       app.quit();
     },
   });
+  updates = new AppUpdates(state, (view) => emit('update-state', view));
   // An upload, a restore or a move of the accounts finishes here, before anything opens their files.
   await sync.maintenance();
   WebViews.eraseForgotten(state);
@@ -345,6 +353,7 @@ async function start(): Promise<void> {
   });
   createTray();
   await loadWorkspace(win);
+  updates.start();
   if (sync.notice) {
     const { title, detail } = sync.notice;
     sync.notice = null;

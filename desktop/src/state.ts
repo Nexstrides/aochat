@@ -53,6 +53,8 @@ interface StateFile {
   syncOutbox: { size: number; sha256: string; at: number } | null;
   syncMovedTo: { name: string; at: number } | null;
   syncRestored: { from: string; at: number } | null;
+  /** The update the person chose to skip, so its notice stays away. */
+  skippedUpdate: string | null;
 }
 
 const DEFAULTS: StateFile = {
@@ -71,6 +73,7 @@ const DEFAULTS: StateFile = {
   syncOutbox: null,
   syncMovedTo: null,
   syncRestored: null,
+  skippedUpdate: null,
 };
 
 /** Small JSON file with the shell's own preferences. */

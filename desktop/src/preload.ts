@@ -4,7 +4,7 @@ import type { DesktopBridge, DesktopEvents } from '@aochat/shared';
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? '';
 
-const EVENTS: Array<keyof DesktopEvents> = ['web-state', 'web-notification', 'action', 'sync-state'];
+const EVENTS: Array<keyof DesktopEvents> = ['web-state', 'web-notification', 'action', 'sync-state', 'update-state'];
 
 const bridge: DesktopBridge = {
   version: arg('aochat-version'),
@@ -45,6 +45,13 @@ const bridge: DesktopBridge = {
     signOut: () => ipcRenderer.invoke('desktop:sync-sign-out'),
     deleteData: (password) => ipcRenderer.invoke('desktop:sync-delete', password),
     dismiss: () => ipcRenderer.invoke('desktop:sync-dismiss'),
+  },
+  updates: {
+    view: () => ipcRenderer.invoke('desktop:update-view'),
+    check: () => ipcRenderer.invoke('desktop:update-check'),
+    install: () => ipcRenderer.invoke('desktop:update-install'),
+    later: () => ipcRenderer.invoke('desktop:update-later'),
+    skip: () => ipcRenderer.invoke('desktop:update-skip'),
   },
   on: (event, listener) => {
     if (!EVENTS.includes(event)) throw new Error(`Unknown event ${String(event)}`);
