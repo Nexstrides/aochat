@@ -40,11 +40,15 @@ export interface Toast {
   chatId?: string;
 }
 
+/** The items of the Settings page. PIN, proxy, sync and desktop exist only in the desktop app. */
+export type SettingsSection = 'appearance' | 'notifications' | 'shortcuts' | 'pin' | 'proxy' | 'sync' | 'desktop';
+
 export type Dialog =
   /** In the desktop app, accounts sign in through the browser unless a platform is given here. */
   | { type: 'addAccount'; platform?: Platform }
   | { type: 'account'; accountId: string }
-  | { type: 'settings'; tab?: 'appearance' | 'notifications' | 'proxy' | 'desktop' | 'shortcuts' }
+  /** A page over the whole workspace rather than a dialog: going to a chat or an account closes it. */
+  | { type: 'settings'; section?: SettingsSection }
   | { type: 'profile' }
   | null;
 
@@ -267,11 +271,11 @@ export const useApp = create<AppState>()((set, get) => ({
   },
 
   setView(view) {
-    set({ view });
+    set({ view, ...leaveSettings(get().dialog) });
   },
 
   setScope(scope) {
-    set({ scope, view: 'chats' });
+    set({ scope, view: 'chats', ...leaveSettings(get().dialog) });
   },
 
   setFilter(filter) {
@@ -285,6 +289,7 @@ export const useApp = create<AppState>()((set, get) => ({
   openChat(chatId) {
     const { accounts, chats, scope } = get();
     const chat = chatId ? chats[chatId] : undefined;
+    if (chat) set(leaveSettings(get().dialog));
     const account = chat && accounts.find((a) => a.id === chat.accountId);
     if (chat && account?.kind === 'web') {
       // The conversation itself lives in the chat app's page.
@@ -645,6 +650,11 @@ async function deliver(chatId: string, pendingId: string, text: string, replyToI
     });
     useApp.getState().reportError(err);
   }
+}
+
+/** The Settings page covers the chats, so going to a chat or an account leaves it. */
+function leaveSettings(dialog: Dialog): { dialog?: null } {
+  return dialog?.type === 'settings' ? { dialog: null } : {};
 }
 
 /** Whether a chat app's own page currently fills the workspace. */

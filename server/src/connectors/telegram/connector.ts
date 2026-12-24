@@ -205,6 +205,13 @@ export class TelegramConnector implements Connector {
     return this.getChatAvatar(contactExternalId);
   }
 
+  async getOwnAvatar(): Promise<MediaFile | null> {
+    const me = await this.call(() => this.tg.getMe());
+    const data = await this.call(() => this.tg.downloadProfilePhoto(me, { isBig: false }));
+    if (!data || typeof data === 'string' || data.length === 0) return null;
+    return { data, mime: guessImageMime(data) };
+  }
+
   // -------------------------------------------------------------------------
   // Contacts
   // -------------------------------------------------------------------------

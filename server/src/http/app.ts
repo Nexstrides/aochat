@@ -38,6 +38,7 @@ const PLATFORMS = [...API_PLATFORMS, ...(Object.keys(WEB_APPS) as Platform[]), '
 
 const iconSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('app') }),
+  z.object({ type: z.literal('avatar') }),
   z.object({ type: z.literal('initials') }),
   z.object({ type: z.literal('emoji'), value: z.string().trim().min(1, 'Choose an emoji').max(16, 'Use a single emoji') }),
   z.object({
@@ -269,6 +270,10 @@ export function createApp(deps: AppDeps): express.Express {
       req.body,
     );
     res.status(201).json(await manager.sendMessage(req.userId, req.params.id!, body));
+  });
+
+  api.get('/accounts/:id/avatar', async (req, res) => {
+    sendMedia(res, await manager.accountAvatar(req.userId, req.params.id!), 3600);
   });
 
   api.get('/chats/:id/avatar', async (req, res) => {

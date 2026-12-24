@@ -116,7 +116,7 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
 
   /** Adds to the activity log, with the address the request came from. */
   const log = (req: Request, event: NewEvent) => store.log({ ip: req.ip ?? null, ...event }, now());
-  const disabled = () => new HttpError(403, 'disabled', 'This sync account is turned off. To ask why, write to it@nexstrides.org.');
+  const disabled = () => new HttpError(403, 'disabled', 'This sync account is turned off. To ask why, write to admin@nexstrides.com.');
 
   const signedIn = (req: Request): Signed => {
     const header = req.get('authorization') ?? '';
@@ -298,11 +298,13 @@ export function createApp({ store, files, config, now = Date.now }: AppOptions):
 
   api.post('/claim', json, (req, res) => {
     const { user, session } = signedIn(req);
-    const body = parse(z.object({ at: z.number().int(), proof: key() }), req.body);
+    const body = parse(z.object({ at: z.number().int(), sha256: z.string().regex(/^[0-9a-f]{64}$/), proof: key() }), req.body);
     if (!packageInfo(user)) throw new HttpError(404, 'not-found', 'Nothing has been uploaded yet.');
     if (Math.abs(body.at - now()) > CLAIM_SKEW_MS) throw new HttpError(400, 'bad-request', "This computer's clock is wrong. Set the date and time, then try again.");
+    // The other computer signs out for the package it uploaded, so a move must be of the newest one.
+    if (body.sha256 !== user.package_sha256) throw new HttpError(409, 'changed', 'A newer package was uploaded in the meantime. Please restore again.');
     const before = activeDevice(user);
-    store.setClaim(user.id, { device: deviceOf(session), at: body.at, proof: body.proof.toString('base64') }, now());
+    store.setClaim(user.id, { device: deviceOf(session), at: body.at, sha256: body.sha256, proof: body.proof.toString('base64') }, now());
     log(req, { type: 'move', user, device: deviceOf(session), detail: before && before.id !== session.device_id ? `From ${before.name}` : null });
     const u = store.user(user.id)!;
     const status: SyncStatus = { email: u.email, package: packageInfo(u), active: activeDevice(u), claim: claimOf(u), maxBytes: config.maxBytes };

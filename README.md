@@ -12,7 +12,7 @@ AOChat comes in two forms that share the same code:
 | Area | What you get |
 | --- | --- |
 | Accounts | Any number of accounts per app, side by side, each with its own separate sign-in and, if you like, a proxy: one for the whole app, or its own. Rename, colour, disable, reconnect or remove each one, and drag them into the order you like. |
-| Icons | Choose an icon per account: the app logo, initials, an emoji or your own picture. Three sidebar icon sizes. |
+| Icons | Accounts connected through an API (Telegram, WhatsApp, Discord, Slack) show their own profile picture from the app, with its logo as a small badge. Or choose an icon per account: the app logo, initials, an emoji or your own picture. Three sidebar icon sizes. |
 | Inbox | Unified chat list across every account, or one account at a time. Search, unread and archived filters, pin, mute, archive, mark as read. |
 | Chat | History with infinite scroll, replies, edits and deletions from the platform, read receipts, photos with a lightbox, video, voice, files, emoji picker, drafts that survive a reload. |
 | Contacts | Contacts imported from every account, with search, platform and tag filters, favourites, private notes, and a Message button that opens or creates the direct chat. |
@@ -53,7 +53,7 @@ Every enabled account keeps running in the background. When a chat app raises a 
 
 For mail services that show their unread count in the page title, such as Gmail, AOChat also alerts you when that count goes up.
 
-Right-click an account in the sidebar to rename it, change its icon, turn it off or remove it. Removing an account erases its sign-in from this computer. To change the order of the sidebar, drag an icon to its new place; without a mouse, select the icon and press **Ctrl+↑** or **Ctrl+↓**, or use **Move up** and **Move down** in its settings. AOChat keeps the order, and every window you have open shows it. The sidebar icon size is under **Settings → Appearance**; starting with Windows and running in the tray are under **Settings → Desktop**.
+Right-click an account in the sidebar to rename it, change its icon, turn it off or remove it. Accounts signed in on the app's own page show the app's logo, because AOChat doesn't read the page; to see a face there, choose **Picture…** in the account's settings. Removing an account erases its sign-in from this computer. To change the order of the sidebar, drag an icon to its new place; without a mouse, select the icon and press **Ctrl+↑** or **Ctrl+↓**, or use **Move up** and **Move down** in its settings. AOChat keeps the order, and every window you have open shows it. The sidebar icon size is under **Settings → Appearance**; starting with Windows and running in the tray are under **Settings → Desktop**.
 
 ### Signing in with a PIN
 
@@ -98,7 +98,29 @@ Browser sign-in accounts can connect through an HTTP, HTTPS or SOCKS5 proxy, wit
 | `workspace\secret.protected` | The key to those tokens. | Yes, with your Windows account. |
 | `desktop.json` | Window and tray settings, and proxies. | Proxy passwords: yes, with your Windows account. |
 
-Nothing in the folder is sent to us. Anyone who can read it can use the sign-ins that are not encrypted, and the app cannot encrypt them itself, because the browser engine inside writes them. To protect them if the computer is lost or stolen, turn on BitLocker or device encryption in Windows. Also lock Windows when you leave, and do not share or sync the folder. What is encrypted with your Windows account cannot be read on another computer or after an administrator resets your Windows password; you then sign in again.
+Nothing in the folder is sent to us unless you upload your accounts with [sync](#moving-your-accounts-to-another-computer), and then only encrypted, so that we cannot read it. Anyone who can read the folder can use the sign-ins that are not encrypted, and the app cannot encrypt them itself, because the browser engine inside writes them. To protect them if the computer is lost or stolen, turn on BitLocker or device encryption in Windows. Also lock Windows when you leave, and do not share or sync the folder. What is encrypted with your Windows account cannot be read on another computer or after an administrator resets your Windows password; you then sign in again.
+
+### Moving your accounts to another computer
+
+**Settings → Sync** moves your accounts to another computer, so you don't sign in to every app again. It is off until you create a sync account there, and it needs a sync server (ours is `sync.aochat.nexstrides.org`; **Change** under the sign-in form sets another).
+
+1. On the computer that has your accounts, create a sync account with your email and a strong sync password, and keep the recovery code it shows once. Then choose **Upload my accounts**. AOChat restarts to pack them and uploads the package.
+2. On the new computer, open **Settings → Sync**, sign in with the same email and sync password, and choose **Restore on this computer**. AOChat downloads the package and restarts to put it in place. What was on that computer before is kept aside in a `workspace-before-restore-…` folder, without its key.
+3. The old computer signs the accounts out the next time AOChat runs there and can reach the sync server, and says where they went. Its workspace is kept in a `workspace-moved-…` folder, without its key. To move the accounts back, restore them there.
+
+- **What moves:** each browser sign-in account with its cookies and site data, the AOChat workspace (profile, contacts, notes, the inbox and the key to API tokens), the accounts' order and icons, your proxies with their passwords, and the camera and microphone choices. Proxy passwords and the workspace key are encrypted again on the new computer for its Windows account. Caches are left out, and the AOChat window stays signed in.
+- Some apps notice the new computer and ask you to confirm it or sign in once.
+- **If you forget the sync password,** choose **Forgot password** and use the recovery code to set a new one. If you lose both, nobody can decrypt the package, not even us: you sign in to each app again.
+- **Change sync password** signs your other computers out of sync. **Delete synced data** deletes your sync account and the package from the server; the accounts on the computer stay. **Sign out of sync** only signs this computer out.
+- Packages can be up to 256 MB on our server. AOChat checks for a move every 30 minutes while it runs, and at each start.
+
+### Privacy of sync
+
+- **End-to-end encrypted.** The package is encrypted on your computer before it is uploaded, with AES-256-GCM and a key that only your sync password or your recovery code can open. The key comes from your password on your computer, through scrypt with a random salt. The sync server never receives your password, your recovery code or the key, so it cannot read your accounts, and neither can we. Signing in to the server uses a separate value derived from the password.
+- **What the server keeps:** your email, the encrypted package with its size and upload time, the encrypted key, the names and systems (such as `win32`) of the computers you use sync on, with when each was first and last seen, and an activity log: sign-ins (and failed ones), sign-outs, uploads, downloads, moves, password and recovery changes, deletions and admins' actions, each with the time, the account, the computer and the **IP address**. A failed sign-in for an email that has no account is logged without the email.
+- **How long:** log entries are deleted automatically after **90 days**. **Delete synced data** removes your account and package at once; the log entries about it follow after 90 days. Nightly backups of the server are kept for about a week.
+- **Admins** see that metadata in a dashboard, to keep the service running and stop abuse. They can block an account, sign it out or delete its data, and each of those actions is logged. They never see what you synced.
+- AOChat contacts the sync server only once you create a sync account or sign in. While signed in, it asks the server at each start and every 30 minutes whether your accounts moved, and uploads only when you choose **Upload my accounts**.
 
 ### Releasing a new version
 
@@ -110,12 +132,12 @@ GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, 
 
 ## Website
 
-[`site/`](site) is <https://aochat.nexstrides.org>: the download page, all versions, and a contact form that emails `it@nexstrides.org`. The pages are plain HTML, CSS and JavaScript. [`deploy/build-site.mjs`](deploy/build-site.mjs) fills in the versions and download links when the site is published, from the list [`deploy/list-releases.sh`](deploy/list-releases.sh) makes of the GitHub releases. Until the Publish workflow serves the site, the server shows `site/` as it is in git: after each release, run `npm run site:versions` to write the versions, with their checksums, into `site/versions/index.html`, and commit it. When you add an app to `WEB_APPS`, add it to the lists in `site/index.html` and `site/contact/index.html` too.
+[`site/`](site) is <https://aochat.nexstrides.org>: the download page, all versions, and a contact form that emails `admin@nexstrides.com`. The pages are plain HTML, CSS and JavaScript. [`deploy/build-site.mjs`](deploy/build-site.mjs) fills in the versions and download links when the site is published, from the list [`deploy/list-releases.sh`](deploy/list-releases.sh) makes of the GitHub releases. Until the Publish workflow serves the site, the server shows `site/` as it is in git: after each release, run `npm run site:versions` to write the versions, with their checksums, into `site/versions/index.html`, and commit it. When you add an app to `WEB_APPS`, add it to the lists in `site/index.html` and `site/contact/index.html` too.
 
 The website and the installers are on our own server, so the repository can be private. To set up the server (Ubuntu 22.04 or later):
 
 1. Point an A record for the subdomain at the server.
-2. Copy the two files there and run the script. It asks for the password of the mailbox, which stays on the server.
+2. Copy the two files there and run the script. It asks for the password of the mailbox that sends the messages (`MAILBOX`), which stays on the server. The messages go to `CONTACT_TO`, `admin@nexstrides.com` unless you set another.
 
    ```bash
    scp deploy/setup-server.sh deploy/contact.py USER@SERVER:
@@ -126,6 +148,29 @@ The website and the installers are on our own server, so the repository can be p
 4. Run the **Publish** workflow from the Actions tab, or merge a change to the website into `main`.
 
 Run the script again to change the mailbox password or after changing the files in `deploy/`. On the server, `journalctl -u aochat-contact` shows whether messages were sent. [`server-check.yml`](.github/workflows/server-check.yml) tries the scripts on a throwaway Ubuntu server whenever they change.
+
+## Sync server
+
+[`sync/`](sync) is the server behind **Settings → Sync**, at `https://sync.aochat.nexstrides.org` (Node.js, Express and SQLite). It keeps accounts, the encrypted packages and the activity log, and cannot read the packages. [`deploy/setup-sync.sh`](deploy/setup-sync.sh) installs it on an Ubuntu server behind nginx with HTTPS, and updates it when run again from a newer checkout:
+
+1. Point an A record for the subdomain at the server.
+2. From a checkout of the repository on the server, run `sudo bash deploy/setup-sync.sh`. It sets up the `aochat-sync` service on 127.0.0.1:4730, its settings in `/etc/aochat-sync/env` (only root can read them), the data in `/var/lib/aochat-sync` and nightly backups in `/var/backups/aochat-sync`, kept for seven days.
+3. Make yourself an admin with `sudo aochat-sync-admin add <your email>`. It prints a password once; sign in at `https://<the address>/admin/` and change it under **Password**.
+
+| Setting in `/etc/aochat-sync/env` | Default | What it does |
+| --- | --- | --- |
+| `SYNC_SIGNUP` | `open` | `closed` stops new sync accounts. |
+| `SYNC_MAX_USERS` | `200` | The most sync accounts. |
+| `SYNC_MAX_MB` | `256` | The largest package. |
+| `SYNC_MAX_TOTAL_MB` | `20480` | All packages together. |
+| `SYNC_SESSION_DAYS` | `180` | How long a computer stays signed in to sync without using it. |
+| `SYNC_LOG_DAYS` | `90` | How long the activity log is kept. |
+
+Restart the service after a change: `sudo systemctl restart aochat-sync`.
+
+- **Admin dashboard** at `/admin/`: the sync accounts with their storage, last sync and computers, and the activity log with filters, pages and a CSV download. An admin can block or unblock an account, sign out all its computers or delete its data, each after a confirmation and logged. Admins are made only on the server: `sudo aochat-sync-admin add|reset|remove <email>`, or `list`. There is no sign-up for admins. The dashboard shows metadata only: the packages are encrypted and nobody can read them there.
+- **Protection:** sign-in, sign-up, uploads and the dashboard are rate limited, and an account is locked for a while after repeated wrong passwords. The dashboard uses its own HttpOnly, SameSite=Strict session cookie, refuses requests from other sites and checks a token on every change.
+- Run it locally with `npm run build -w sync && SYNC_DATA_DIR=./sync-data node sync/dist/index.mjs`, and point the app at `http://127.0.0.1:4730` under **Settings → Sync → Change**. `npm test -w sync` tests it, and the **Check server scripts** workflow sets it up on a throwaway server.
 
 ## Web app
 
@@ -217,6 +262,7 @@ All settings are environment variables, optionally in a `.env` file at the repos
 - **HTTPS.** Run behind TLS when the server is reachable from other machines. Cookies become `Secure` automatically over HTTPS.
 
 - **Desktop app.** Chat app pages run sandboxed, with no access to AOChat or your files, and can post to the inbox only from the app's own site. Links to other sites open in your browser. Pages must ask before using the microphone or camera, see no device names until you allow one, and cannot read your location or the addresses inside your network. The built-in server accepts connections from this computer only.
+- **Sync** is end-to-end encrypted: see [Privacy of sync](#privacy-of-sync).
 - **Chat app sign-ins** in the desktop app are stored like in any browser. The installed app encrypts cookies, but other site data (which Telegram and WhatsApp use for their sign-ins) is not encrypted. See [Where data is kept](#where-data-is-kept).
 
 ## Keyboard shortcuts
@@ -267,6 +313,7 @@ server/   Express API, Socket.IO, SQLite storage, platform connectors
   src/db/           migrations and data access
 web/      React client (Vite, Tailwind CSS, Zustand)
 desktop/  Electron shell: windows, tray, one isolated browser view per web account
+sync/     Sync server for moving desktop accounts: Express, SQLite, admin dashboard
 site/     Website at aochat.nexstrides.org
 deploy/   Server setup, contact form service and website publishing
 docs/     Slack app manifest
