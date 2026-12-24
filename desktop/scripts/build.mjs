@@ -91,4 +91,14 @@ if (absent.length) {
 
 fs.cpSync(webDist, path.join(dist, 'web'), { recursive: true, filter: (f) => !f.endsWith('.map') });
 fs.cpSync(path.join(desktop, 'assets'), path.join(dist, 'assets'), { recursive: true });
+
+// The notes the in-app update shows: what CHANGELOG.md says about this version (see electron-builder.yml).
+const { version } = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8'));
+const notes = [];
+let inSection = false;
+for (const line of fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8').replace(/\r/g, '').split('\n')) {
+  if (line.startsWith('## ')) inSection = line === `## ${version}`;
+  else if (inSection) notes.push(line);
+}
+fs.writeFileSync(path.join(dist, 'release-notes.md'), `${notes.join('\n').trim()}\n`);
 console.log(`Desktop app built in ${path.relative(root, dist)}`);

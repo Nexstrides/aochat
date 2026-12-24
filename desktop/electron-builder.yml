@@ -47,8 +47,22 @@ win:
     - target: nsis
       arch: [x64]
 
+# In-app updates. With this, electron-builder writes aochat.yml next to the installer, with the
+# installer's name, size and SHA-512 and the release notes, plus app-update.yml inside the app.
+# Publish attaches both, with the installer's block map, to the release, and the website copies
+# them to https://nexstrides.org/downloads/, where the app looks. Nothing is uploaded from here
+# (--publish never). The app sets the same address itself (desktop/src/updates).
+publish:
+  provider: generic
+  url: https://nexstrides.org/downloads/
+  channel: aochat
+# What CHANGELOG.md says about this version, written by scripts/build.mjs.
+releaseInfo:
+  releaseNotesFile: dist/release-notes.md
+
 nsis:
-  artifactName: AOChat-Setup-${version}.${ext}
+  # The name it has on the downloads page, which the update file has to name.
+  artifactName: AOChat-Setup.${ext}
   oneClick: true
   perMachine: false
   createDesktopShortcut: true

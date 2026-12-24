@@ -122,13 +122,25 @@ Nothing in the folder is sent to us unless you upload your accounts with [sync](
 - **Admins** see that metadata in a dashboard, to keep the service running and stop abuse. They can block an account, sign it out or delete its data, and each of those actions is logged. They never see what you synced.
 - AOChat contacts the sync server only once you create a sync account or sign in. While signed in, it asks the server at each start and every 30 minutes whether your accounts moved, and uploads only when you choose **Upload my accounts**.
 
+### Updates
+
+The installed app looks for a new version when it starts and every 6 hours, by reading `https://nexstrides.org/downloads/aochat.yml`, which the website copies from the newest release. The request goes straight to nexstrides.org, not through your proxies, and carries nothing about you or your accounts: the random installation id electron-updater would add is removed. When there is a newer version, AOChat shows what is new in it, from `CHANGELOG.md`, and asks:
+
+- **Update now** downloads the installer from the same folder, checks it against the SHA-512 in `aochat.yml`, and restarts into the new version without the installer's pages. The data folder stays as it is, with your accounts, sign-ins and settings.
+- **Later** hides the notice until AOChat starts again.
+- **Skip this version** does not show that version again. A newer one shows as before.
+
+**Settings → About AOChat** shows the version and has **Check for updates**. AOChat downloads only from `https://nexstrides.org/downloads/`, only the installer `aochat.yml` names there, and only a version above its own. Local builds do not update themselves; to try it, start one with `AOCHAT_UPDATE_FEED` set to a test folder's address and `AOCHAT_UPDATE_CONFIG` to an `app-update.yml` like the one in a packaged app's `resources`.
+
 ### Releasing a new version
 
 1. Add a section for the version to [`CHANGELOG.md`](CHANGELOG.md).
 2. Raise `version` in `desktop/package.json`.
 3. Merge the change into `main` through a pull request.
 
-GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the installer, publishes it as a GitHub release and puts it on the website. Pushes that keep the same version only update the website. Publish runs only for pushes that change the website, `CHANGELOG.md`, `desktop/package.json` or the publish scripts; to publish at other times, or to try a failed release again, run it from the Actions tab. People update by running the new installer; the app does not update itself.
+GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, builds the installer, publishes it as a GitHub release and puts it on the website. Pushes that keep the same version only update the website. Publish runs only for pushes that change the website, `CHANGELOG.md`, `desktop/package.json` or the publish scripts; to publish at other times, or to try a failed release again, run it from the Actions tab.
+
+The release has four files: `AOChat-Setup.exe`, `AOChat-Setup.exe.sha256`, and for [updates](#updates) `aochat.yml` and `AOChat-Setup.exe.blockmap`. electron-builder writes `aochat.yml` with the installer's size and SHA-512 and the version's section of `CHANGELOG.md` as its release notes. Before releasing, Publish checks that it describes exactly this installer ([`check-update-files.mjs`](desktop/scripts/check-update-files.mjs)). nexstrides.org/downloads copies the files from the newest release, so installed apps find the new version there.
 
 ## Website
 

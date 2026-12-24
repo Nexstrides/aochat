@@ -29,7 +29,7 @@ AOChat brings chat and mail accounts into one window.
 - To release, add the version's section to `CHANGELOG.md`, raise `version` in `desktop/package.json`, and merge to `main`. Publish then builds the installer and creates the GitHub release, with an `AOChat-Setup.exe.sha256` file. The website's versions page and the release notes are built from `CHANGELOG.md`. If the installer build fails, merge the fix, then run Publish from the Actions tab: a fix that touches none of its paths does not start it.
 - Until Publish serves the website, the server shows `site/` as it is in git, so the versions page lists only what is committed. After each release, run `npm run site:versions` (needs `gh` and `jq`) and open a pull request with the updated `site/versions/index.html`.
 - Changes under `deploy/` are tested on a throwaway server by the **Check server scripts** workflow.
-- The installer is not code-signed, and the app does not update itself.
+- The installer is not code-signed. The installed app updates itself from `https://nexstrides.org/downloads/aochat.yml` (`desktop/src/updates`), which Publish makes with each release, with `AOChat-Setup.exe.blockmap`, and checks before releasing. A release whose installer and `aochat.yml` don't match stops. The update shows the version's `CHANGELOG.md` section, so write it for the people who install it.
 
 ## Rules
 
