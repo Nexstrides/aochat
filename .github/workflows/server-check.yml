@@ -136,7 +136,7 @@ jobs:
           NGINX
           sudo ln -s /etc/nginx/sites-available/aochat-site /etc/nginx/sites-enabled/aochat-site
           echo 'server { listen 80; server_name other.test; return 200 "other site"; }' | sudo tee /etc/nginx/sites-enabled/other
-          sudo nginx -t && sudo systemctl reload nginx
+          sudo nginx -t && sudo systemctl restart nginx
           sudo cp /etc/nginx/sites-available/aochat-site before.conf
       - name: Set up, twice
         run: |
