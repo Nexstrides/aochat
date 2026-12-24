@@ -90,7 +90,8 @@ describe('release notes', () => {
     expect(releaseNotes('A sentence.\n\nAnother one, with a [link](https://x).')).toEqual(['A sentence.', 'Another one, with a link.']);
     expect(releaseNotes([{ version: '0.7.0', note: '- One' }])).toEqual(['One']);
     expect(releaseNotes('- <img src=x onerror=alert(1)>Hi')).toEqual(['Hi']);
-    expect(releaseNotes('- <scr<script>ipt>Hi</scr</b>ipt>')).toEqual(['iptHiipt']);
+    expect(releaseNotes('- <scr<script>ipt>Hi</scr</b>ipt>')).toEqual(['Hi']);
+    expect(releaseNotes('- 2 < 3, and done')).toEqual(['2']);
     expect(releaseNotes(null)).toEqual([]);
   });
 });

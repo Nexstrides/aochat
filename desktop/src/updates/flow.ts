@@ -83,9 +83,21 @@ export function releaseNotes(notes: UpdateInfo['releaseNotes']): string[] {
     }
   }
   return items
-    .map((item) => item.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim().slice(0, 1000))
+    .map((item) => withoutTags(item).replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim().slice(0, 1000))
     .filter(Boolean)
     .slice(0, 30);
+}
+
+/** Text with anything between < and > left out, nested ones too, and no < or > left. */
+function withoutTags(text: string): string {
+  let out = '';
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '<') depth++;
+    else if (ch === '>') depth = Math.max(0, depth - 1);
+    else if (depth === 0) out += ch;
+  }
+  return out;
 }
 
 /** Words for the person, without the technical detail. */
