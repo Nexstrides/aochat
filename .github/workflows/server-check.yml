@@ -99,6 +99,90 @@ jobs:
           [ "$last" = 429 ] || { echo "Too many messages got $last"; exit 1; }
           systemctl is-active aochat-contact
 
+  contact:
+    name: Contact form only
+    runs-on: ubuntu-24.04
+    env:
+      DOMAIN: aochat.test
+      SITE_URL: http://aochat.test
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare a server that runs the first setup, with nginx's site written by hand
+        run: |
+          echo "127.0.0.1 $DOMAIN" | sudo tee -a /etc/hosts
+          sudo apt-get update -q
+          sudo apt-get install -yq nginx
+          sudo mkdir -p /var/www/aochat/site
+          echo 'the page' | sudo tee /var/www/aochat/site/index.html
+          printf '[Service]\nType=oneshot\nExecStart=/bin/true\n' | sudo tee /etc/systemd/system/aochat-site.service
+          printf '[Timer]\nOnUnitInactiveSec=2min\n[Install]\nWantedBy=timers.target\n' | sudo tee /etc/systemd/system/aochat-site.timer
+          sudo systemctl daemon-reload
+          sudo systemctl enable --now aochat-site.timer
+          cat <<'NGINX' | sudo tee /etc/nginx/sites-available/aochat-site
+          server {
+              server_name aochat.test;
+              root /var/www/aochat/site;
+              index index.html;
+
+              add_header Cache-Control "no-cache" always;
+              add_header Content-Security-Policy "default-src 'self'; connect-src https://api.github.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+
+              location / {
+                  try_files $uri $uri/ =404;
+              }
+
+              listen 80;
+          }
+          NGINX
+          sudo ln -s /etc/nginx/sites-available/aochat-site /etc/nginx/sites-enabled/aochat-site
+          echo 'server { listen 80; server_name other.test; return 200 "other site"; }' | sudo tee /etc/nginx/sites-enabled/other
+          sudo nginx -t && sudo systemctl restart nginx
+          sudo cp /etc/nginx/sites-available/aochat-site before.conf
+      - name: Set up, twice
+        run: |
+          set -o pipefail
+          setup() { sudo env DOMAIN="$DOMAIN" bash deploy/setup-contact.sh < /dev/null; }
+          setup | tee first.txt
+          grep -q 'nginx passes the form to the contact form service' first.txt
+          sudo cp /etc/nginx/sites-available/aochat-site once.conf
+          setup | tee second.txt
+          grep -q 'Already set up' second.txt
+          cmp once.conf /etc/nginx/sites-available/aochat-site || { echo "The second run changed nginx again"; exit 1; }
+          [ "$(grep -c 'location = /contact/send' once.conf)" = 1 ]
+          grep -q "connect-src 'self' https://api.github.com" once.conf
+          grep -q "form-action 'self'" once.conf
+          # Only the contact form's lines were added, and the page policy changed.
+          if diff before.conf once.conf | grep '^<' | grep -v 'Content-Security-Policy'; then echo "A line of the site was changed or removed"; exit 1; fi
+          [ "$(sudo stat -c '%U %a' /etc/aochat/contact-password)" = 'root 600' ]
+          systemctl is-active aochat-contact aochat-site.timer
+          [ "$(curl -fsS "$SITE_URL/")" = 'the page' ]
+          [ "$(curl -fsS -H 'Host: other.test' http://127.0.0.1/)" = 'other site' ]
+      - name: Use the contact form
+        run: |
+          send() { curl -s -o answer.txt -w '%{http_code}' -H 'Accept: application/json' -H "Origin: $1" --data-urlencode 'email=ana@example.com' --data-urlencode 'message=Sent by the server check' "$SITE_URL/contact/send"; }
+          [ "$(send https://aochat.test)" = 200 ] || { cat answer.txt; sudo journalctl -u aochat-contact -n 30 --no-pager; exit 1; }
+          [ "$(send https://evil.test)" = 403 ]
+          [ "$(sudo ls /var/lib/private/aochat-contact | grep -c json)" = 1 ]
+          for _ in $(seq 8); do last=$(send https://aochat.test); done
+          [ "$last" = 429 ] || { echo "Too many messages got $last"; exit 1; }
+      - name: A site nginx would refuse stays as it was
+        run: |
+          sudo cp before.conf /etc/nginx/sites-available/aochat-site
+          sudo sed -i 's|    location / {|    location / {\n        bad_directive on;|' /etc/nginx/sites-available/aochat-site
+          sudo cp /etc/nginx/sites-available/aochat-site broken.conf
+          if sudo env DOMAIN="$DOMAIN" bash deploy/setup-contact.sh < /dev/null; then echo "It went on with a site nginx refuses"; exit 1; fi
+          sudo cmp broken.conf /etc/nginx/sites-available/aochat-site
+          [ "$(curl -fsS -H 'Host: other.test' http://127.0.0.1/)" = 'other site' ]
+      - name: The full setup replaces it later
+        run: |
+          sudo cp before.conf /etc/nginx/sites-available/aochat-site
+          sudo env DOMAIN="$DOMAIN" bash deploy/setup-contact.sh < /dev/null
+          sudo apt-get install -yq openssh-server
+          sudo env DOMAIN="$DOMAIN" SKIP_HTTPS=1 bash deploy/setup-server.sh < /dev/null
+          if sudo grep -q 'setup-contact.sh' /etc/nginx/sites-available/aochat-site; then echo "The contact-only lines are still there"; exit 1; fi
+          sudo nginx -t
+          systemctl is-active aochat-contact
+
   sync:
     name: Sync server
     runs-on: ubuntu-24.04

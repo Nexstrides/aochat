@@ -132,12 +132,12 @@ GitHub Actions ([`release.yml`](.github/workflows/release.yml)) runs the tests, 
 
 ## Website
 
-[`site/`](site) is <https://aochat.nexstrides.org>: the download page, all versions, and a contact form that emails `admin@nexstrides.com`. The pages are plain HTML, CSS and JavaScript. [`deploy/build-site.mjs`](deploy/build-site.mjs) fills in the versions and download links when the site is published, from the list [`deploy/list-releases.sh`](deploy/list-releases.sh) makes of the GitHub releases. Until the Publish workflow serves the site, the server shows `site/` as it is in git: after each release, run `npm run site:versions` to write the versions, with their checksums, into `site/versions/index.html`, and commit it. When you add an app to `WEB_APPS`, add it to the lists in `site/index.html` and `site/contact/index.html` too.
+[`site/`](site) is <https://aochat.nexstrides.org>: the download page, all versions, and a contact form that emails `it@nexstrides.com`. The pages are plain HTML, CSS and JavaScript. [`deploy/build-site.mjs`](deploy/build-site.mjs) fills in the versions and download links when the site is published, from the list [`deploy/list-releases.sh`](deploy/list-releases.sh) makes of the GitHub releases. Until the Publish workflow serves the site, the server shows `site/` as it is in git: after each release, run `npm run site:versions` to write the versions, with their checksums, into `site/versions/index.html`, and commit it. When you add an app to `WEB_APPS`, add it to the lists in `site/index.html` and `site/contact/index.html` too.
 
 The website and the installers are on our own server, so the repository can be private. To set up the server (Ubuntu 22.04 or later):
 
 1. Point an A record for the subdomain at the server.
-2. Copy the two files there and run the script. It asks for the password of the mailbox that sends the messages (`MAILBOX`), which stays on the server. The messages go to `CONTACT_TO`, `admin@nexstrides.com` unless you set another.
+2. Copy the two files there and run the script. It asks for the password of the mailbox that sends the messages (`MAILBOX`), which stays on the server. The messages go to `CONTACT_TO`, `it@nexstrides.com` unless you set another.
 
    ```bash
    scp deploy/setup-server.sh deploy/contact.py USER@SERVER:
@@ -147,7 +147,9 @@ The website and the installers are on our own server, so the repository can be p
 3. The key for GitHub is never shown: the script saves it in `/etc/aochat/DEPLOY_KEY`, which only root can read, and prints the one command that saves it as the Actions secret `DEPLOY_KEY` and then deletes the file. Run that command as yourself, where `gh` is signed in. The key can only send files into the website's folder.
 4. Run the **Publish** workflow from the Actions tab, or merge a change to the website into `main`.
 
-Run the script again to change the mailbox password or after changing the files in `deploy/`. On the server, `journalctl -u aochat-contact` shows whether messages were sent. [`server-check.yml`](.github/workflows/server-check.yml) tries the scripts on a throwaway Ubuntu server whenever they change.
+Run the script again to change the mailbox password or after changing the files in `deploy/`. On the server, `journalctl -u aochat-contact` shows whether messages were sent.
+
+On a server that still runs the first setup, where a timer copies `site/` from `main`, [`deploy/setup-contact.sh`](deploy/setup-contact.sh) sets up only the contact form: `sudo bash deploy/setup-contact.sh` from a checkout of the repository. It installs `contact.py` as the `aochat-contact` service, asks for the sending mailbox's password without showing it, sends a test email, and adds the form's address `/contact/send` to the nginx site that serves the website, with its limit of six messages a minute per visitor. The page policy of that site gets permission for pages to send forms and requests to the site itself. Nothing else changes, and running it again changes nothing more. The full setup above replaces it. [`server-check.yml`](.github/workflows/server-check.yml) tries the scripts on a throwaway Ubuntu server whenever they change.
 
 ## Sync server
 
