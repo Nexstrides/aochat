@@ -2,7 +2,7 @@
 
 The website's versions page and the release notes are made from this file. Add a section for each version before you raise `version` in `desktop/package.json`. Changes not released yet are listed under "Unreleased": rename that heading to the new version when you release it.
 
-## Unreleased
+## 0.6.0
 
 - Settings is now a page of its own, like in other chat apps. The settings are listed in groups on the left, and the one you choose fills the rest of the window. Esc or the back arrow takes you back to the chat you were in. In a narrow window the list comes first, and each setting opens on its own.
 
