@@ -83,7 +83,7 @@ export function releaseNotes(notes: UpdateInfo['releaseNotes']): string[] {
     }
   }
   return items
-    .map((item) => item.replace(/<[^>]*>/g, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim().slice(0, 1000))
+    .map((item) => item.replace(/<[^>]*>/g, '').replace(/[<>]/g, '').replace(/\*\*|__|`/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim().slice(0, 1000))
     .filter(Boolean)
     .slice(0, 30);
 }
