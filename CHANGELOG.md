@@ -2,7 +2,7 @@
 
 The website's versions page and the release notes are made from this file. Add a section for each version before you raise `version` in `desktop/package.json`. Changes not released yet are listed under "Unreleased": rename that heading to the new version when you release it.
 
-## Unreleased
+## 0.7.0
 
 - AOChat updates itself. When a new version comes out, it shows what is new and asks: Update now, Later or Skip this version. Update now downloads the new version, checks it and restarts into it, with your accounts, sign-ins and settings as they were. Settings has a new page, About AOChat, with your version and a Check for updates button. This is the last version you need to download and install yourself.
 
