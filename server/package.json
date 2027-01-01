@@ -12,12 +12,12 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@slack/socket-mode": "^3.2.0",
+    "@slack/socket-mode": "^3.2.1",
     "@slack/web-api": "^8.8.0",
-    "@whiskeysockets/baileys": "^7.2.3",
+    "@whiskeysockets/baileys": "^7.3.1",
     "better-sqlite3": "^12.11.1",
     "big-integer": "^1.6.52",
-    "discord.js": "^14.28.1",
+    "discord.js": "^14.29.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "qrcode": "^1.5.4",
@@ -34,7 +34,7 @@
     "cross-env": "^10.1.0",
     "supertest": "^7.3.2",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.18",
     "vitest": "^5.1.2"
   }
 }
